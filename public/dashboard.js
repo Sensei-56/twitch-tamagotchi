@@ -1,0 +1,974 @@
+(function () {
+  let appData = null;
+  let configDirty = false;
+  let sliderDragging = false;
+  let nameEditing = false;
+  const simBtnMap = new Map();
+  const slotElements = new Map();
+  let lastAssetsJson = '';
+  let lastQuickCmdsJson = '';
+
+  const STATE_INFO = [
+    { key: 'happy', title: 'Счастлив', hint: 'Все потребности ≥ 70%' },
+    { key: 'normal', title: 'Обычный', hint: 'Базовое спокойное состояние' },
+    { key: 'bad', title: 'Плохо', hint: 'Есть потребность < 35%' },
+    { key: 'critical', title: 'Спит / Критично', hint: 'Сон или истощение ≤ 15%' }
+  ];
+
+  // Вкладки
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      if (btn.dataset.tab === 'sprites') {
+        try {
+          const res = await (await fetch('/api/assets')).json();
+          if (res.ok) renderSlots(res.assets);
+        } catch {}
+      }
+      if (btn.dataset.tab === 'twitch') {
+        refreshRewardButton();
+      }
+    });
+  });
+
+  // Копирование URL для OBS
+  const obsUrlEl = document.getElementById('obs-url');
+  obsUrlEl.textContent = `${window.location.origin}/overlay`;
+  document.getElementById('btn-copy-obs').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(obsUrlEl.textContent);
+      showFeedback('Ссылка для OBS Browser Source скопирована в буфер обмена!');
+    } catch {
+      showFeedback(`Скопируй вручную: ${obsUrlEl.textContent}`);
+    }
+  });
+
+  function showBoxFeedback(boxId, text, isErr = false) {
+    const box = document.getElementById(boxId);
+    if (!box) return;
+    box.textContent = text;
+    box.className = `feedback${isErr ? ' err' : ''}`;
+    box.classList.remove('hidden');
+  }
+
+  function showFeedback(text, isErr = false) {
+    showBoxFeedback('sim-feedback', text, isErr);
+  }
+
+  async function postJson(url, body) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      return await res.json();
+    } catch (err) {
+      return { ok: false, error: err.message, message: `Ошибка сети: ${err.message}` };
+    }
+  }
+
+  // Быстрая смена имени питомца
+  const quickNameEl = document.getElementById('quick-pet-name');
+  quickNameEl.addEventListener('focus', () => { nameEditing = true; });
+  quickNameEl.addEventListener('blur', () => { nameEditing = false; });
+  quickNameEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') savePetName();
+  });
+  document.getElementById('btn-save-pet-name').addEventListener('click', savePetName);
+
+  async function savePetName() {
+    const newName = quickNameEl.value.trim();
+    if (!newName) {
+      showBoxFeedback('admin-feedback', 'Введите непустое имя питомца', true);
+      return;
+    }
+    nameEditing = false;
+    const res = await postJson('/api/config', { pet: { name: newName } });
+    if (res.ok) {
+      document.getElementById('cfg-pet-name').value = newName;
+      showBoxFeedback('admin-feedback', `✏️ Имя питомца изменено на «${newName}»`);
+    } else {
+      showBoxFeedback('admin-feedback', res.error || 'Не удалось сменить имя', true);
+    }
+  }
+
+  // Управление скоростью времени
+  document.querySelectorAll('[data-scale]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const scale = Number(btn.dataset.scale);
+      if (scale === 0) {
+        await postJson('/api/admin', { op: 'paused', value: true });
+        showBoxFeedback('admin-feedback', '⏸ Симуляция времени поставлена на паузу');
+      } else {
+        await postJson('/api/admin', { op: 'paused', value: false });
+        await postJson('/api/admin', { op: 'timeScale', value: scale });
+        showBoxFeedback('admin-feedback', `⏩ Скорость времени установлена: x${scale}`);
+      }
+    });
+  });
+
+  // Ползунки потребностей
+  window.addEventListener('pointerup', () => { sliderDragging = false; });
+  for (const key of ['satiety', 'hydration', 'mood', 'energy']) {
+    const rng = document.getElementById(`rng-${key}`);
+    const lbl = document.getElementById(`lbl-${key}`);
+    rng.addEventListener('pointerdown', () => { sliderDragging = true; });
+    rng.addEventListener('blur', () => { sliderDragging = false; });
+    rng.addEventListener('input', () => {
+      lbl.textContent = `${rng.value}%`;
+    });
+    rng.addEventListener('change', async () => {
+      sliderDragging = false;
+      await postJson('/api/admin', { op: 'setNeeds', needs: { [key]: Number(rng.value) } });
+    });
+  }
+
+  // Пресеты и админ-кнопки
+  document.getElementById('btn-preset-happy').addEventListener('click', async () => {
+    await postJson('/api/admin', { op: 'setNeeds', needs: { satiety: 90, hydration: 90, mood: 92, energy: 90 } });
+    showBoxFeedback('admin-feedback', '😊 Установлено состояние «Счастлив» (90%)');
+  });
+  document.getElementById('btn-preset-normal').addEventListener('click', async () => {
+    await postJson('/api/admin', { op: 'wakeUp' });
+    await postJson('/api/admin', { op: 'setNeeds', needs: { satiety: 60, hydration: 60, mood: 60, energy: 60 } });
+    showBoxFeedback('admin-feedback', '😐 Установлено состояние «Обычный» (60%)');
+  });
+  document.getElementById('btn-preset-bad').addEventListener('click', async () => {
+    await postJson('/api/admin', { op: 'setNeeds', needs: { satiety: 28, hydration: 32, mood: 30, energy: 38 } });
+    showBoxFeedback('admin-feedback', '😟 Установлено состояние «Плохо» (28%)');
+  });
+  document.getElementById('btn-preset-crit').addEventListener('click', async () => {
+    await postJson('/api/admin', { op: 'setNeeds', needs: { satiety: 10, hydration: 14, mood: 15, energy: 12 } });
+    showBoxFeedback('admin-feedback', '💤 Установлено состояние «Спит / Критично» (10%)');
+  });
+
+  document.getElementById('btn-random-event').addEventListener('click', async () => {
+    const res = await postJson('/api/admin', { op: 'randomEvent' });
+    if (res.ok && res.event) {
+      showBoxFeedback('admin-feedback', `🎲 ${res.event.title}: ${res.event.message}`);
+      showFeedback(`🎲 ${res.event.title}: ${res.event.message}`);
+    } else if (res.ok && !res.event) {
+      showBoxFeedback('admin-feedback', '🎲 Случайное событие не выбрано: все события отключены (вес 0) или питомец погиб.', true);
+    }
+  });
+  document.getElementById('btn-wake').addEventListener('click', async () => {
+    await postJson('/api/admin', { op: 'wakeUp' });
+    showBoxFeedback('admin-feedback', '☀️ Питомец разбужен!');
+  });
+  document.getElementById('btn-reset-cd').addEventListener('click', async () => {
+    await postJson('/api/admin', { op: 'resetCooldowns' });
+    showBoxFeedback('admin-feedback', '⏱️ Все откаты сброшены!');
+    showFeedback('⏱️ Все откаты сброшены!');
+  });
+  document.getElementById('btn-kill-test').addEventListener('click', async () => {
+    const res = await postJson('/api/admin', { op: 'killPet', reason: 'Тестовая гибель из панели' });
+    if (res.ok) {
+      showBoxFeedback('admin-feedback', '💀 Тест смерти активирован! Можно проверить таймер возрождения или нажать «Воскресить».', true);
+    }
+  });
+  document.getElementById('btn-revive').addEventListener('click', async () => {
+    const res = await postJson('/api/admin', { op: 'revive', user: 'Стример' });
+    if (res.ok) {
+      showBoxFeedback('admin-feedback', `✨ ${res.result.message}`);
+      showFeedback(`✨ ${res.result.message}`);
+    } else {
+      showBoxFeedback('admin-feedback', res.message || 'Питомец не мёртв', true);
+    }
+  });
+  document.getElementById('btn-reset-pet').addEventListener('click', async () => {
+    await postJson('/api/admin', { op: 'resetPet' });
+    showBoxFeedback('admin-feedback', '🔄 Питомец перезапущен с полными силами!');
+    showFeedback('🔄 Питомец перезапущен с полными силами!');
+  });
+
+  // Симулятор чата и наград
+  document.getElementById('btn-sim-chat').addEventListener('click', () => sendSimChat());
+  document.getElementById('sim-chat-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendSimChat();
+  });
+
+  async function sendSimChat(overrideText) {
+    const input = document.getElementById('sim-chat-input');
+    const chatText = (overrideText ?? input.value).trim();
+    if (!chatText) return;
+    const user = document.getElementById('sim-user').value.trim() || 'TestViewer';
+    const bypassCooldown = document.getElementById('sim-bypass').checked;
+    const res = await postJson('/api/action', { chatText, user, source: 'chat', bypassCooldown });
+    if (res.statusReply) {
+      showFeedback(`💬 Бот в чат: ${res.statusReply}`);
+    } else if (res.ok) {
+      showFeedback(`${res.result.emoji} ${res.result.title}: ${res.result.message}`);
+    } else {
+      showFeedback(res.message || 'Ошибка команды', true);
+    }
+    if (!overrideText) input.value = '';
+  }
+
+  document.getElementById('btn-sim-reward').addEventListener('click', async () => {
+    const rewardTitle = document.getElementById('sim-reward-select').value;
+    if (!rewardTitle) {
+      showFeedback('Нет настроенных наград за баллы канала', true);
+      return;
+    }
+    const user = document.getElementById('sim-user').value.trim() || 'PointViewer';
+    const res = await postJson('/api/webhook/redeem', { rewardTitle, user });
+    if (res.ok) {
+      showFeedback(`🎁 Баллы канала (${rewardTitle}): ${res.result.message}`);
+    } else {
+      showFeedback(res.message || 'Ошибка награды', true);
+    }
+  });
+
+  function renderSimulatorButtons(data) {
+    const container = document.getElementById('sim-buttons');
+    const { snapshot, config, actionMeta } = data;
+
+    // Создаём кнопки один раз и обновляем текст в DOM, чтобы клики не прерывались
+    for (const [actKey, meta] of Object.entries(actionMeta || {})) {
+      let btn = simBtnMap.get(actKey);
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sim-action-btn';
+        btn.innerHTML = `
+          <span class="act-emoji">${meta.emoji}</span>
+          <span class="act-name">${meta.label}</span>
+          <span class="act-cd"></span>
+        `;
+        btn.addEventListener('click', async () => {
+          const user = document.getElementById('sim-user').value.trim() || 'TestViewer';
+          const bypassCooldown = document.getElementById('sim-bypass').checked;
+          const res = await postJson('/api/action', { action: actKey, user, source: 'dashboard', bypassCooldown });
+          if (res.ok) {
+            showFeedback(`${res.result.emoji} ${res.result.title}: ${res.result.message}`);
+          } else {
+            showFeedback(res.message || 'Откат', true);
+          }
+        });
+        simBtnMap.set(actKey, btn);
+        container.appendChild(btn);
+      }
+
+      const cd = snapshot.cooldowns?.[actKey]?.remainingSec || 0;
+      const cmdWord = config.commands?.[actKey]?.[0] || `!${actKey}`;
+      btn.classList.toggle('on-cd', cd > 0);
+      btn.querySelector('.act-cd').textContent = cd > 0 ? `Откат: ${cd}с` : cmdWord;
+    }
+
+    // Быстрые кнопки команд чата
+    const cmdsJson = JSON.stringify(config.commands || {});
+    if (cmdsJson !== lastQuickCmdsJson) {
+      lastQuickCmdsJson = cmdsJson;
+      const quickRow = document.getElementById('sim-quick-cmds');
+      quickRow.innerHTML = '';
+      for (const [key, list] of Object.entries(config.commands || {})) {
+        const word = Array.isArray(list) && list[0];
+        if (!word) continue;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'quick-cmd-chip';
+        chip.textContent = word;
+        chip.title = `Отправить команду ${word}`;
+        chip.addEventListener('click', () => sendSimChat(word));
+        quickRow.appendChild(chip);
+      }
+    }
+
+    // Список наград для симулятора
+    const sel = document.getElementById('sim-reward-select');
+    const rewards = Object.keys(config.twitch?.channelPoints?.rewardMap || {});
+    const existingOpts = Array.from(sel.options).map((o) => o.value);
+    if (JSON.stringify(existingOpts) !== JSON.stringify(rewards)) {
+      const currentVal = sel.value;
+      sel.innerHTML = '';
+      for (const title of rewards) {
+        const opt = document.createElement('option');
+        opt.value = title;
+        opt.textContent = title;
+        sel.appendChild(opt);
+      }
+      if (rewards.includes(currentVal)) sel.value = currentVal;
+    }
+  }
+
+  function renderLogsAndLeaders(snapshot) {
+    const logList = document.getElementById('log-list');
+    logList.innerHTML = '';
+    for (const item of snapshot.logs || []) {
+      const card = document.createElement('div');
+      card.className = `log-card rarity-${item.rarity || 'common'}`;
+      const timeStr = new Date(item.timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const srcLabel = item.source === 'channel_points' ? '🎁 Баллы' : item.source === 'chat' ? '💬 Чат' : item.source === 'random' ? '🎲 Рандом' : '🧪 Тест';
+      card.innerHTML = `
+        <div class="log-top">
+          <span>${item.emoji || '✨'} ${item.title || ''}</span>
+          <span class="log-meta">${srcLabel} · ${timeStr}</span>
+        </div>
+        <div>${item.message || ''}</div>
+      `;
+      logList.appendChild(card);
+    }
+
+    const lbList = document.getElementById('leaderboard-list');
+    lbList.innerHTML = '';
+    const viewers = snapshot.topViewers || [];
+    if (viewers.length === 0) {
+      lbList.innerHTML = '<div class="muted">Пока никто не взаимодействовал с питомцем.</div>';
+      return;
+    }
+    viewers.forEach((v, idx) => {
+      const row = document.createElement('div');
+      row.className = 'leader-row';
+      row.innerHTML = `
+        <span><b>#${idx + 1}</b> ${v.name}</span>
+        <span class="muted">⭐ ${v.score} · действий: ${v.actions} (критов: ${v.crits})</span>
+      `;
+      lbList.appendChild(row);
+    });
+  }
+
+  async function uploadSlotFile(stateKey, file) {
+    if (!file) return;
+    showBoxFeedback('slots-feedback', `⏳ Загрузка «${file.name}» в слот ${stateKey}...`);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const res = await postJson(`/api/assets/${stateKey}`, {
+        filename: file.name,
+        dataUrl: reader.result
+      });
+      if (res.ok) {
+        lastAssetsJson = '';
+        renderSlots(res.assets);
+        showBoxFeedback('slots-feedback', `✅ Картинка для состояния «${stateKey}» загружена!`);
+      } else {
+        showBoxFeedback('slots-feedback', `⚠️ ${res.error || 'Не удалось загрузить файл'}`, true);
+      }
+    };
+    reader.onerror = () => {
+      showBoxFeedback('slots-feedback', '⚠️ Не удалось прочитать файл с диска', true);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function initSlotsOnce() {
+    const grid = document.getElementById('slots-grid');
+    if (slotElements.size > 0) return;
+
+    for (const info of STATE_INFO) {
+      const card = document.createElement('div');
+      card.className = 'slot-card';
+      card.innerHTML = `
+        <div>
+          <strong>${info.title}</strong>
+          <div class="muted">${info.hint}</div>
+        </div>
+        <div class="slot-preview"></div>
+        <div class="muted slot-file-info"></div>
+        <div class="slot-actions">
+          <label class="btn btn-primary btn-small file-btn">
+            Загрузить файл
+            <input type="file" accept=".png,.gif,.webp,.jpg,.jpeg,.svg" data-state="${info.key}" />
+          </label>
+          <button type="button" class="btn btn-danger btn-small hidden" data-del="${info.key}">Удалить</button>
+        </div>
+      `;
+
+      const fileInput = card.querySelector('input[type="file"]');
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        await uploadSlotFile(info.key, file);
+      });
+
+      // Поддержка перетаскивания файла на карточку слота
+      card.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        card.classList.add('drag-over');
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+      card.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        card.classList.remove('drag-over');
+        const file = e.dataTransfer?.files?.[0];
+        await uploadSlotFile(info.key, file);
+      });
+
+      const delBtn = card.querySelector('[data-del]');
+      delBtn.addEventListener('click', async () => {
+        const res = await (await fetch(`/api/assets/${info.key}`, { method: 'DELETE' })).json();
+        if (res.ok) {
+          lastAssetsJson = '';
+          renderSlots(res.assets);
+          showBoxFeedback('slots-feedback', `🗑️ Картинка слота «${info.title}» удалена (возвращена заглушка).`);
+        }
+      });
+
+      slotElements.set(info.key, {
+        info,
+        preview: card.querySelector('.slot-preview'),
+        fileInfo: card.querySelector('.slot-file-info'),
+        delBtn
+      });
+      grid.appendChild(card);
+    }
+  }
+
+  document.getElementById('btn-refresh-slots').addEventListener('click', async () => {
+    const res = await (await fetch('/api/assets')).json();
+    if (res.ok) {
+      lastAssetsJson = '';
+      renderSlots(res.assets);
+      showBoxFeedback('slots-feedback', '🔄 Список слотов обновлён из папки assets/states/');
+    }
+  });
+
+  function renderSlots(assets) {
+    initSlotsOnce();
+    const json = JSON.stringify(assets || {});
+    if (json === lastAssetsJson) return;
+    lastAssetsJson = json;
+
+    for (const [key, els] of slotElements.entries()) {
+      const asset = assets?.[key];
+      els.preview.innerHTML = '';
+      if (asset && asset.url) {
+        const img = document.createElement('img');
+        img.src = asset.url;
+        img.alt = els.info.title;
+        els.preview.appendChild(img);
+        els.fileInfo.textContent = `Файл: ${asset.filename}`;
+        els.delBtn.classList.remove('hidden');
+      } else {
+        els.preview.innerHTML = `<div><div>Заглушка слота</div><b>${key}.png / .gif / .webp</b></div>`;
+        els.fileInfo.textContent = 'Картинка не загружена';
+        els.delBtn.classList.add('hidden');
+      }
+    }
+  }
+
+  function populateConfigForms(data) {
+    if (configDirty) return;
+    const cfg = data.config;
+
+    // Twitch Chat
+    document.getElementById('cfg-chat-enabled').checked = Boolean(cfg.twitch?.chat?.enabled);
+    document.getElementById('cfg-chat-channel').value = cfg.twitch?.chat?.channel || '';
+    document.getElementById('cfg-chat-reply').checked = cfg.twitch?.chat?.replyInChat !== false;
+    document.getElementById('cfg-chat-bot').value = cfg.twitch?.chat?.botUsername || '';
+    document.getElementById('cfg-chat-token').value = cfg.twitch?.chat?.oauthToken || '';
+
+    // Channel Points
+    document.getElementById('cfg-es-enabled').checked = Boolean(cfg.twitch?.channelPoints?.enabled);
+    document.getElementById('cfg-es-client').value = cfg.twitch?.channelPoints?.clientId || '';
+    document.getElementById('cfg-es-token').value = cfg.twitch?.channelPoints?.oauthToken || '';
+    document.getElementById('cfg-webhook-secret').value = cfg.twitch?.webhook?.secret || '';
+
+    const rMapGrid = document.getElementById('reward-map-grid');
+    rMapGrid.innerHTML = '';
+    const rewardMap = cfg.twitch?.channelPoints?.rewardMap || {};
+    for (const [rewardTitle, actionKey] of Object.entries(rewardMap)) {
+      const row = document.createElement('div');
+      row.className = 'reward-map-row';
+      row.innerHTML = `
+        <input type="text" class="rm-title" value="${rewardTitle}" placeholder="Название награды на Twitch" />
+        <select class="rm-action">
+          <option value="feed" ${actionKey === 'feed' ? 'selected' : ''}>🍕 Покормить</option>
+          <option value="drink" ${actionKey === 'drink' ? 'selected' : ''}>💧 Напоить</option>
+          <option value="play" ${actionKey === 'play' ? 'selected' : ''}>🎮 Поиграть</option>
+          <option value="sleep" ${actionKey === 'sleep' ? 'selected' : ''}>💤 Уложить спать</option>
+          <option value="pet" ${actionKey === 'pet' ? 'selected' : ''}>💖 Погладить</option>
+          <option value="revive" ${actionKey === 'revive' ? 'selected' : ''}>✨ Воскресить</option>
+        </select>
+      `;
+      rMapGrid.appendChild(row);
+    }
+
+    // Balance & Cooldowns
+    document.getElementById('cfg-pet-name').value = cfg.pet?.name || 'Пиксель';
+    document.getElementById('cfg-cd-global').value = cfg.cooldowns?.globalAnyActionSec ?? 3;
+    document.getElementById('cfg-cd-user').value = cfg.cooldowns?.perUserSec ?? 45;
+    document.getElementById('cfg-cd-bypass-points').checked = Boolean(cfg.cooldowns?.channelPointsBypassCooldown);
+
+    const actGrid = document.getElementById('action-settings-grid');
+    actGrid.innerHTML = '';
+    for (const [actKey, meta] of Object.entries(data.actionMeta || {})) {
+      const cdVal = cfg.cooldowns?.perActionSec?.[actKey] ?? 15;
+      const cmds = (cfg.commands?.[actKey] || []).join(', ');
+      const el1 = document.createElement('label');
+      el1.innerHTML = `<span>${meta.emoji} ${meta.label} — откат (сек):</span><input type="number" min="0" max="600" data-act-cd="${actKey}" value="${cdVal}" />`;
+      const el2 = document.createElement('label');
+      el2.innerHTML = `<span>Команды чата (через запятую):</span><input type="text" data-act-cmd="${actKey}" value="${cmds}" />`;
+      actGrid.appendChild(el1);
+      actGrid.appendChild(el2);
+    }
+
+    document.getElementById('cfg-decay-satiety').value = cfg.pet?.decayPerMinute?.satiety ?? 1.6;
+    document.getElementById('cfg-decay-hydration').value = cfg.pet?.decayPerMinute?.hydration ?? 2.1;
+    document.getElementById('cfg-decay-mood').value = cfg.pet?.decayPerMinute?.mood ?? 1.2;
+    document.getElementById('cfg-decay-energy').value = cfg.pet?.decayPerMinute?.energy ?? 1.4;
+
+    // Случайные события
+    const reCfg = cfg.pet?.randomEvents || {};
+    document.getElementById('cfg-re-enabled').checked = reCfg.enabled !== false;
+    document.getElementById('cfg-re-sleep').checked = Boolean(reCfg.allowWhileSleeping);
+    document.getElementById('cfg-re-interval').value = cfg.pet?.randomEventIntervalSec ?? 120;
+    document.getElementById('cfg-re-chance').value = Math.round((cfg.pet?.randomEventChance ?? 0.35) * 100);
+    const reGrid = document.getElementById('random-events-grid');
+    reGrid.innerHTML = '';
+    const reWeights = reCfg.weights || {};
+    for (const ev of data.randomEventsCatalog || []) {
+      const weightVal = reWeights[ev.id] === undefined ? 1 : reWeights[ev.id];
+      const deltasText = Object.entries(ev.deltas || {})
+        .map(([k, v]) => `${({ satiety: '🍕', hydration: '💧', mood: '💖', energy: '⚡' }[k] || k)}${v > 0 ? '+' : ''}${v}`)
+        .join(' ');
+      const row = document.createElement('div');
+      row.className = 'event-weight-row';
+      row.innerHTML = `
+        <div class="ew-info">
+          <b>${ev.title}</b>
+          <span class="muted">${deltasText}</span>
+        </div>
+        <label class="ew-weight">
+          <span>Вес:</span>
+          <input type="number" min="0" max="100" step="1" data-re-weight="${ev.id}" value="${weightVal}" />
+        </label>
+        <button type="button" class="btn btn-small" data-re-trigger="${ev.id}">▶ Тест</button>
+      `;
+      reGrid.appendChild(row);
+    }
+    if (!reGrid.children.length) {
+      reGrid.innerHTML = '<div class="muted">Каталог событий не загружен.</div>';
+    }
+    reGrid.querySelectorAll('[data-re-trigger]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const res = await postJson('/api/admin', { op: 'randomEvent', eventId: btn.dataset.reTrigger });
+        if (res.ok && res.event) {
+          showBoxFeedback('admin-feedback', `🎲 ${res.event.title}: ${res.event.message}`);
+          showFeedback(`🎲 ${res.event.title}: ${res.event.message}`);
+        } else {
+          showBoxFeedback('admin-feedback', `🎲 Не удалось запустить событие: ${res.message || res.error || 'ошибка'}`, true);
+        }
+      });
+    });
+
+    document.getElementById('cfg-death-enabled').checked = Boolean(cfg.death?.enabled);
+    document.getElementById('cfg-death-threshold').value = cfg.death?.criticalThreshold ?? 0;
+    document.getElementById('cfg-death-grace').value = cfg.death?.gracePeriodSec ?? 90;
+    document.getElementById('cfg-death-autorevive').value = cfg.death?.autoReviveSec ?? 0;
+    document.getElementById('cfg-death-revivepct').value = cfg.death?.reviveNeedsPercent ?? 55;
+    document.getElementById('cfg-cmd-revive').value = (cfg.commands?.revive || ['!воскресить']).join(', ');
+
+    document.getElementById('cfg-ov-compact').checked = Boolean(cfg.overlay?.compactMode);
+    document.getElementById('cfg-ov-feed').checked = cfg.overlay?.showFeed !== false;
+    document.getElementById('cfg-ov-cmds').checked = cfg.overlay?.showCommands !== false;
+    document.getElementById('cfg-ov-cds').checked = cfg.overlay?.showCooldowns !== false;
+  }
+
+  // Пометка формы как редактируемой при вводе
+  ['tab-twitch', 'tab-balance'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', () => { configDirty = true; });
+  });
+
+  function collectRewardMap() {
+    const rewardMap = {};
+    document.querySelectorAll('.reward-map-row').forEach((row) => {
+      const title = row.querySelector('.rm-title').value.trim();
+      const action = row.querySelector('.rm-action').value;
+      if (title) rewardMap[title] = action;
+    });
+    return rewardMap;
+  }
+
+  function applyRewardButton(data) {
+    const btn = document.getElementById('btn-rewards-toggle');
+    const status = document.getElementById('rewards-toggle-status');
+    const mode = data?.mode || 'add';
+    btn.dataset.mode = mode;
+    btn.classList.remove('btn-accent', 'btn-danger', 'btn-secondary');
+    if (mode === 'remove') {
+      btn.textContent = 'Удалить награды с канала';
+      btn.classList.add('btn-danger');
+    } else if (mode === 'blocked') {
+      btn.textContent = 'Награды уже на канале';
+      btn.classList.add('btn-secondary');
+    } else {
+      btn.textContent = 'Добавить награды на канал';
+      btn.classList.add('btn-accent');
+    }
+    status.textContent = data?.message || '';
+  }
+
+  let loginPollTimer = null;
+  let loginPollBusy = false;
+
+  function stopLoginPolling() {
+    if (loginPollTimer) {
+      clearInterval(loginPollTimer);
+      loginPollTimer = null;
+    }
+    loginPollBusy = false;
+  }
+
+  async function startTwitchLogin() {
+    const btn = document.getElementById('btn-twitch-login');
+    const box = document.getElementById('twitch-login-box');
+    const codeEl = document.getElementById('twitch-login-code');
+    const linkEl = document.getElementById('twitch-login-link');
+    const hintEl = document.getElementById('twitch-login-hint');
+    const resultBox = document.getElementById('rewards-toggle-result');
+
+    stopLoginPolling();
+    btn.disabled = true;
+    btn.textContent = '⏳ Получаю код...';
+    const clientId = document.getElementById('cfg-es-client').value.trim();
+    const res = await postJson('/api/twitch/auth/start', { clientId });
+    btn.disabled = false;
+    btn.textContent = '🔑 Войти через Twitch';
+
+    if (!res.ok) {
+      box.classList.add('hidden');
+      resultBox.textContent = res.message || res.error || 'Не удалось начать вход через Twitch';
+      resultBox.className = 'feedback err';
+      return;
+    }
+
+    resultBox.className = 'feedback hidden';
+    box.classList.remove('hidden');
+    codeEl.textContent = res.userCode;
+    linkEl.href = res.verificationUri || 'https://www.twitch.tv/activate';
+    hintEl.textContent = `Открой ссылку, введи код ${res.userCode} и подтверди доступ. Жду подтверждения...`;
+    try {
+      window.open(res.verificationUri, '_blank', 'noopener');
+    } catch {}
+
+    loginPollTimer = setInterval(async () => {
+      if (loginPollBusy) return;
+      loginPollBusy = true;
+      try {
+        const poll = await postJson('/api/twitch/auth/poll', {});
+        if (!poll.ok) {
+          if (poll.status === 'pending') return;
+          stopLoginPolling();
+          box.classList.add('hidden');
+          resultBox.textContent = poll.message || 'Не удалось войти через Twitch';
+          resultBox.className = 'feedback err';
+          return;
+        }
+        if (poll.status === 'ok') {
+          stopLoginPolling();
+          box.classList.add('hidden');
+          resultBox.textContent = '✅ Вход выполнен! Токен с правами на награды сохранён. Теперь нажми «Добавить награды на канал».';
+          resultBox.className = 'feedback';
+          configDirty = false;
+          try {
+            const state = await (await fetch('/api/state')).json();
+            render(state);
+          } catch {}
+          await refreshRewardButton();
+        }
+      } finally {
+        loginPollBusy = false;
+      }
+    }, 2000);
+  }
+
+  document.getElementById('btn-twitch-login').addEventListener('click', startTwitchLogin);
+
+  async function refreshRewardButton() {
+    const status = document.getElementById('rewards-toggle-status');
+    status.textContent = 'Проверяю награды на канале...';
+    try {
+      const res = await fetch('/api/twitch/rewards');
+      const data = await res.json();
+      applyRewardButton(data);
+    } catch (err) {
+      status.textContent = `Не удалось проверить награды: ${err.message}`;
+    }
+  }
+
+  document.getElementById('btn-rewards-toggle').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-rewards-toggle');
+    const box = document.getElementById('rewards-toggle-result');
+    const removing = btn.dataset.mode === 'remove';
+    btn.disabled = true;
+    box.textContent = removing ? 'Удаляю награды с канала...' : 'Добавляю награды на канал...';
+    box.className = 'feedback';
+    const res = await postJson('/api/twitch/rewards', {
+      clientId: document.getElementById('cfg-es-client').value.trim(),
+      oauthToken: document.getElementById('cfg-es-token').value.trim(),
+      rewardMap: collectRewardMap()
+    });
+    box.textContent = res.message || (res.ok ? 'Готово' : 'Не получилось');
+    box.className = res.ok ? 'feedback' : 'feedback err';
+    btn.disabled = false;
+    configDirty = false;
+    await refreshRewardButton();
+  });
+
+  document.getElementById('btn-save-twitch').addEventListener('click', async () => {
+    const rewardMap = collectRewardMap();
+
+    await postJson('/api/config', {
+      twitch: {
+        chat: {
+          enabled: document.getElementById('cfg-chat-enabled').checked,
+          channel: document.getElementById('cfg-chat-channel').value.trim(),
+          replyInChat: document.getElementById('cfg-chat-reply').checked,
+          botUsername: document.getElementById('cfg-chat-bot').value.trim(),
+          oauthToken: document.getElementById('cfg-chat-token').value.trim()
+        },
+        channelPoints: {
+          enabled: document.getElementById('cfg-es-enabled').checked,
+          clientId: document.getElementById('cfg-es-client').value.trim(),
+          oauthToken: document.getElementById('cfg-es-token').value.trim(),
+          rewardMap
+        },
+        webhook: {
+          secret: document.getElementById('cfg-webhook-secret').value.trim()
+        }
+      }
+    });
+    configDirty = false;
+    alert('Настройки Twitch сохранены, соединения обновлены!');
+  });
+
+  document.getElementById('btn-save-balance').addEventListener('click', async () => {
+    const perActionSec = {};
+    document.querySelectorAll('[data-act-cd]').forEach((el) => {
+      perActionSec[el.dataset.actCd] = Math.max(0, Number(el.value) || 0);
+    });
+    const commands = {};
+    document.querySelectorAll('[data-act-cmd]').forEach((el) => {
+      commands[el.dataset.actCmd] = el.value.split(',').map((s) => s.trim()).filter(Boolean);
+    });
+    const reviveCmds = document.getElementById('cfg-cmd-revive').value.split(',').map((s) => s.trim()).filter(Boolean);
+    if (reviveCmds.length > 0) commands.revive = reviveCmds;
+
+    await postJson('/api/config', {
+      pet: {
+        name: document.getElementById('cfg-pet-name').value.trim() || 'Пиксель',
+        decayPerMinute: {
+          satiety: Number(document.getElementById('cfg-decay-satiety').value) || 0,
+          hydration: Number(document.getElementById('cfg-decay-hydration').value) || 0,
+          mood: Number(document.getElementById('cfg-decay-mood').value) || 0,
+          energy: Number(document.getElementById('cfg-decay-energy').value) || 0
+        },
+        randomEventIntervalSec: Math.max(15, Number(document.getElementById('cfg-re-interval').value) || 120),
+        randomEventChance: Math.max(0, Math.min(100, Number(document.getElementById('cfg-re-chance').value) || 0)) / 100,
+        randomEvents: {
+          enabled: document.getElementById('cfg-re-enabled').checked,
+          allowWhileSleeping: document.getElementById('cfg-re-sleep').checked,
+          weights: (() => {
+            const weights = {};
+            document.querySelectorAll('[data-re-weight]').forEach((el) => {
+              weights[el.dataset.reWeight] = Math.max(0, Number(el.value) || 0);
+            });
+            return weights;
+          })()
+        }
+      },
+      death: {
+        enabled: document.getElementById('cfg-death-enabled').checked,
+        criticalThreshold: Math.max(0, Math.min(20, Number(document.getElementById('cfg-death-threshold').value) || 0)),
+        gracePeriodSec: Math.max(0, Number(document.getElementById('cfg-death-grace').value) || 0),
+        autoReviveSec: Math.max(0, Number(document.getElementById('cfg-death-autorevive').value) || 0),
+        reviveNeedsPercent: Math.max(10, Math.min(100, Number(document.getElementById('cfg-death-revivepct').value) || 55))
+      },
+      cooldowns: {
+        globalAnyActionSec: Math.max(0, Number(document.getElementById('cfg-cd-global').value) || 0),
+        perUserSec: Math.max(0, Number(document.getElementById('cfg-cd-user').value) || 0),
+        perActionSec,
+        channelPointsBypassCooldown: document.getElementById('cfg-cd-bypass-points').checked
+      },
+      commands,
+      overlay: {
+        compactMode: document.getElementById('cfg-ov-compact').checked,
+        showFeed: document.getElementById('cfg-ov-feed').checked,
+        showCommands: document.getElementById('cfg-ov-cmds').checked,
+        showCooldowns: document.getElementById('cfg-ov-cds').checked
+      }
+    });
+    configDirty = false;
+    alert('Настройки экономики и оверлея сохранены!');
+  });
+
+  document.getElementById('btn-twitch-ping').addEventListener('click', async () => {
+    const box = document.getElementById('diag-result');
+    box.textContent = 'Отправка PING в Twitch IRC...';
+    box.className = 'feedback';
+    const res = await postJson('/api/twitch/ping', {});
+    if (res.ok) {
+      const st = res.status || {};
+      box.textContent = `✅ Связь с Twitch IRC подтверждена! Пинг: ${res.pingMs} мс · Канал: #${st.channel} · JOIN: ${st.joined ? 'подтверждён' : 'ожидание'} · Сообщений увидено: ${st.messagesSeen ?? 0}`;
+      box.className = 'feedback';
+    } else {
+      box.textContent = `⚠️ ${res.error || 'Не удалось проверить связь'}`;
+      box.className = 'feedback err';
+    }
+  });
+
+  document.getElementById('btn-twitch-test-msg').addEventListener('click', async () => {
+    const box = document.getElementById('diag-result');
+    const res = await postJson('/api/twitch/test-message', {});
+    if (res.ok) {
+      box.textContent = `💬 Тестовое сообщение отправлено в #${res.channel}: «${res.text}»`;
+      box.className = 'feedback';
+    } else {
+      box.textContent = `ℹ️ ${res.error || 'Ошибка отправки'}`;
+      box.className = 'feedback err';
+    }
+  });
+
+  function renderTwitchDiagnostics(chat) {
+    const wsEl = document.getElementById('diag-ws');
+    const joinEl = document.getElementById('diag-join');
+    const msgsEl = document.getElementById('diag-msgs');
+    const pingEl = document.getElementById('diag-ping');
+    const listEl = document.getElementById('twitch-live-chat');
+
+    wsEl.textContent = chat.connected ? 'Подключён' : chat.connecting ? 'Подключение...' : 'Откл';
+    joinEl.textContent = chat.joined ? `Да (#${chat.channel})` : chat.connected ? 'Ожидание...' : 'Нет';
+    msgsEl.textContent = `${chat.messagesSeen ?? 0} (команд: ${chat.commandsSeen ?? 0})`;
+    pingEl.textContent = chat.lastPingMs != null ? `${chat.lastPingMs} мс` : '—';
+
+    listEl.innerHTML = '';
+    const messages = chat.recentMessages || [];
+    if (messages.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'muted';
+      empty.textContent = chat.connected
+        ? 'Ожидаю сообщений из чата Twitch... Напиши любое сообщение в чат канала.'
+        : 'Подключи чат Twitch выше, чтобы видеть входящие сообщения в реальном времени.';
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const m of messages) {
+      const row = document.createElement('div');
+      row.className = `live-chat-row${m.command ? ' is-cmd' : ''}`;
+
+      const left = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = `${m.user}: `;
+      const msgText = document.createElement('span');
+      msgText.textContent = m.text;
+      left.appendChild(strong);
+      left.appendChild(msgText);
+
+      if (m.command) {
+        const tag = document.createElement('span');
+        tag.className = 'cmd-tag';
+        tag.textContent = `[команда: ${m.command}]`;
+        left.appendChild(tag);
+      }
+
+      const time = document.createElement('span');
+      time.className = 'muted';
+      time.textContent = new Date(m.timestamp).toLocaleTimeString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+
+      row.appendChild(left);
+      row.appendChild(time);
+      listEl.appendChild(row);
+    }
+  }
+
+  function render(data) {
+    appData = data;
+    const { snapshot, twitch, assets } = data;
+
+    // Статус Twitch
+    const chatBadge = document.getElementById('badge-chat');
+    const chat = twitch?.chat || {};
+    if (chat.connected) {
+      const joinTag = chat.joined ? `вижу: ${chat.messagesSeen ?? 0}` : 'вход...';
+      chatBadge.textContent = `Chat: #${chat.channel} (${joinTag})`;
+      chatBadge.className = chat.joined ? 'conn-badge on' : 'conn-badge warn';
+    } else if (chat.enabled) {
+      chatBadge.textContent = chat.lastError ? 'Chat: Ошибка' : 'Chat: Подключение...';
+      chatBadge.className = 'conn-badge warn';
+    } else {
+      chatBadge.textContent = 'Chat: Откл';
+      chatBadge.className = 'conn-badge off';
+    }
+    document.getElementById('twitch-chat-detail').textContent =
+      chat.lastError || (chat.joined ? `Канал #${chat.channel} подтверждён` : chat.connected ? `Подключен к #${chat.channel}` : '');
+    renderTwitchDiagnostics(chat);
+
+    const esBadge = document.getElementById('badge-eventsub');
+    const es = twitch?.eventSub || {};
+    if (es.subscribed) {
+      esBadge.textContent = `Баллы: ${es.broadcasterLogin || 'Активно'}`;
+      esBadge.className = 'conn-badge on';
+    } else if (es.enabled) {
+      esBadge.textContent = es.lastError ? 'Баллы: Ошибка' : 'Баллы: Подключение...';
+      esBadge.className = 'conn-badge warn';
+    } else {
+      esBadge.textContent = 'Баллы: Откл';
+      esBadge.className = 'conn-badge off';
+    }
+    document.getElementById('twitch-es-detail').textContent = es.lastError || (es.subscribed ? 'Подписка EventSub активна' : '');
+
+    // Скорость симуляции
+    document.getElementById('sim-speed-pill').textContent = snapshot.paused ? 'На паузе' : `Скорость: x${snapshot.timeScale}`;
+    document.querySelectorAll('[data-scale]').forEach((btn) => {
+      const s = Number(btn.dataset.scale);
+      const isActive = snapshot.paused ? s === 0 : !snapshot.paused && snapshot.timeScale === s;
+      btn.classList.toggle('active', isActive);
+    });
+
+    // Ползунки и имя питомца
+    if (!nameEditing) {
+      quickNameEl.value = snapshot.petName || data.config?.pet?.name || 'Пиксель';
+    }
+    if (!sliderDragging) {
+      for (const key of ['satiety', 'hydration', 'mood', 'energy']) {
+        const val = Math.round(snapshot.needs[key] ?? 0);
+        document.getElementById(`rng-${key}`).value = val;
+        document.getElementById(`lbl-${key}`).textContent = `${val}%`;
+      }
+    }
+
+    renderSimulatorButtons(data);
+    renderLogsAndLeaders(snapshot);
+    renderSlots(assets);
+    populateConfigForms(data);
+  }
+
+  // Плавный локальный тик кулдаунов на кнопках симулятора
+  setInterval(() => {
+    if (!appData || !appData.snapshot) return;
+    const cds = appData.snapshot.cooldowns;
+    let changed = false;
+    for (const k of Object.keys(cds || {})) {
+      if (cds[k].remainingSec > 0) {
+        cds[k].remainingSec -= 1;
+        changed = true;
+      }
+    }
+    if (changed) renderSimulatorButtons(appData);
+  }, 1000);
+
+  function connectSSE() {
+    const es = new EventSource('/events');
+    es.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        render(data);
+      } catch {}
+    };
+    es.onerror = () => {
+      es.close();
+      setTimeout(connectSSE, 2500);
+    };
+  }
+
+  connectSSE();
+})();

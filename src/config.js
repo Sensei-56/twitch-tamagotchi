@@ -1,0 +1,207 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+const DATA_DIR = path.join(ROOT_DIR, 'data');
+const ASSETS_STATES_DIR = path.join(ROOT_DIR, 'assets', 'states');
+const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
+
+const STATE_KEYS = ['happy', 'normal', 'bad', 'critical'];
+const ALLOWED_IMAGE_EXTS = ['.png', '.gif', '.webp', '.jpg', '.jpeg', '.svg'];
+
+const DEFAULT_CONFIG = {
+  server: {
+    port: 3030,
+    host: '127.0.0.1'
+  },
+  pet: {
+    name: 'Пиксель',
+    tickIntervalMs: 5000,
+    timeScale: 1,
+    paused: false,
+    // Базовый расход потребностей за 1 минуту (при timeScale = 1)
+    decayPerMinute: {
+      satiety: 1.6,
+      hydration: 2.1,
+      mood: 1.2,
+      energy: 1.4
+    },
+    // Интервал проверки случайных мини-событий (в секундах)
+    randomEventIntervalSec: 120,
+    randomEventChance: 0.35,
+    // Настройки случайных событий
+    randomEvents: {
+      // Включены ли случайные события
+      enabled: true,
+      // Происходят ли они во время сна питомца
+      allowWhileSleeping: false,
+      // Вес (шанс выпадения) каждого события; 0 = событие отключено
+      weights: {
+        amb_cookie: 1,
+        amb_rain: 1,
+        amb_zoomies: 1,
+        amb_yawn: 1,
+        amb_sneeze: 1
+      }
+    }
+  },
+  death: {
+    // Включена ли смерть питомца при долгом критическом истощении
+    enabled: true,
+    // Порог потребности (0..15%), при достижении которого начинается отсчёт до смерти
+    criticalThreshold: 0,
+    // Сколько секунд питомец держится на грани перед смертью (даёт чату шанс спасти)
+    gracePeriodSec: 90,
+    // Через сколько секунд питомец автоматически возрождается (0 = только вручную или !воскресить)
+    autoReviveSec: 0,
+    // Восстанавливаемый уровень потребностей после воскрешения (%)
+    reviveNeedsPercent: 55
+  },
+  cooldowns: {
+    // Общий анти-флуд между любыми командами (сек)
+    globalAnyActionSec: 3,
+    // Персональный откат на одного зрителя (сек)
+    perUserSec: 45,
+    // Глобальный откат на конкретное действие (сек)
+    perActionSec: {
+      feed: 15,
+      drink: 15,
+      play: 20,
+      sleep: 30,
+      pet: 10
+    },
+    // Могут ли награды за баллы канала игнорировать откаты
+    channelPointsBypassCooldown: true
+  },
+  commands: {
+    feed: ['!покормить', '!кормить', '!еда', '!feed'],
+    drink: ['!напоить', '!пить', '!вода', '!drink'],
+    play: ['!поиграть', '!играть', '!игра', '!play'],
+    sleep: ['!спать', '!отдохнуть', '!сон', '!sleep'],
+    pet: ['!погладить', '!гладить', '!ласка', '!pet'],
+    revive: ['!воскресить', '!оживить', '!revive'],
+    status: ['!статус', '!питомец', '!status']
+  },
+  twitch: {
+    chat: {
+      enabled: false,
+      channel: '',
+      // Если указать botUsername и oauthToken (oauth:...), бот сможет отвечать в чат
+      botUsername: '',
+      oauthToken: '',
+      replyInChat: true
+    },
+    channelPoints: {
+      enabled: false,
+      clientId: '',
+      oauthToken: '',
+      // Сопоставление названия награды Twitch (регистр не важен) -> действие
+      rewardMap: {
+        'Покормить питомца': 'feed',
+        'Напоить питомца': 'drink',
+        'Поиграть с питомцем': 'play',
+        'Уложить питомца спать': 'sleep',
+        'Погладить питомца': 'pet',
+        'Воскресить питомца': 'revive'
+      }
+    },
+    webhook: {
+      // Секретный ключ для POST /api/webhook/redeem (если пусто — открыт локально)
+      secret: ''
+    }
+  },
+  overlay: {
+    showFeed: true,
+    showCommands: true,
+    showCooldowns: true,
+    compactMode: false,
+    theme: 'dark'
+  }
+};
+
+function ensureDirectories() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(ASSETS_STATES_DIR, { recursive: true });
+}
+
+function deepMerge(target, source) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) {
+    return target;
+  }
+  const output = Array.isArray(target) ? [...target] : { ...target };
+  for (const [key, value] of Object.entries(source)) {
+    if (
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      target[key] &&
+      typeof target[key] === 'object' &&
+      !Array.isArray(target[key])
+    ) {
+      output[key] = deepMerge(target[key], value);
+    } else {
+      output[key] = value;
+    }
+  }
+  return output;
+}
+
+function loadConfig() {
+  ensureDirectories();
+  if (!fs.existsSync(CONFIG_PATH)) {
+    saveConfig(DEFAULT_CONFIG);
+    return structuredClone(DEFAULT_CONFIG);
+  }
+  try {
+    const raw = fs.readFileSync(CONFIG_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    return deepMerge(structuredClone(DEFAULT_CONFIG), parsed);
+  } catch (err) {
+    console.error('[Config] Не удалось прочитать config.json, используем значения по умолчанию:', err.message);
+    return structuredClone(DEFAULT_CONFIG);
+  }
+}
+
+function saveConfig(config) {
+  ensureDirectories();
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2), 'utf8');
+}
+
+function scanStateAssets() {
+  ensureDirectories();
+  const files = fs.readdirSync(ASSETS_STATES_DIR);
+  const result = {};
+
+  for (const stateKey of STATE_KEYS) {
+    result[stateKey] = null;
+    for (const ext of ALLOWED_IMAGE_EXTS) {
+      const candidate = `${stateKey}${ext}`;
+      const matchedFile = files.find((f) => f.toLowerCase() === candidate);
+      if (matchedFile) {
+        const stat = fs.statSync(path.join(ASSETS_STATES_DIR, matchedFile));
+        result[stateKey] = {
+          filename: matchedFile,
+          url: `/assets/states/${encodeURIComponent(matchedFile)}?v=${Math.floor(stat.mtimeMs)}`,
+          ext
+        };
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+module.exports = {
+  ROOT_DIR,
+  DATA_DIR,
+  ASSETS_STATES_DIR,
+  CONFIG_PATH,
+  STATE_KEYS,
+  ALLOWED_IMAGE_EXTS,
+  DEFAULT_CONFIG,
+  ensureDirectories,
+  deepMerge,
+  loadConfig,
+  saveConfig,
+  scanStateAssets
+};

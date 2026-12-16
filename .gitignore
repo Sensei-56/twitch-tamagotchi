@@ -1,0 +1,24 @@
+# Зависимости
+node_modules/
+
+# Локальные данные и секреты (токены Twitch, состояние питомца)
+data/config.json
+data/state.json
+data/*.bak
+data/*.tmp
+
+# Логи и временные файлы
+*.log
+_winget.*
+.env
+.env.*
+*.local
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+
+.vscode/

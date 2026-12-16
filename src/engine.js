@@ -1,0 +1,1031 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { DATA_DIR, ensureDirectories } = require('./config');
+
+const STATE_PATH = path.join(DATA_DIR, 'state.json');
+
+const ACTION_META = {
+  feed: { key: 'feed', label: 'Покормить', emoji: '🍕' },
+  drink: { key: 'drink', label: 'Напоить', emoji: '💧' },
+  play: { key: 'play', label: 'Поиграть', emoji: '🎮' },
+  sleep: { key: 'sleep', label: 'Уложить спать', emoji: '💤' },
+  pet: { key: 'pet', label: 'Погладить', emoji: '💖' }
+};
+
+const STATE_META = {
+  happy: {
+    key: 'happy',
+    label: 'Счастлив',
+    description: 'Все потребности в порядке, питомец сияет!'
+  },
+  normal: {
+    key: 'normal',
+    label: 'Обычный',
+    description: 'Спокойно чилит и наблюдает за чатом.'
+  },
+  bad: {
+    key: 'bad',
+    label: 'Плохо',
+    description: 'Питомцу не хватает заботы, проверь шкалы!'
+  },
+  critical: {
+    key: 'critical',
+    label: 'Спит / Критично',
+    description: 'Спит или находится на грани истощения!'
+  }
+};
+
+// Таблицы взвешенного рандома для каждого действия
+const RNG_TABLES = {
+  feed: [
+    {
+      id: 'feed_pizza',
+      rarity: 'common',
+      weight: 32,
+      title: 'Вкусная пицца',
+      text: '{user} накормил(а) {pet} горячей пиццей!',
+      deltas: { satiety: 22, hydration: -5, mood: 4, energy: 2 }
+    },
+    {
+      id: 'feed_onigiri',
+      rarity: 'common',
+      weight: 26,
+      title: 'Свежий онигири',
+      text: '{user} выдал(а) {pet} аккуратный онигири.',
+      deltas: { satiety: 18, hydration: -2, mood: 3, energy: 3 }
+    },
+    {
+      id: 'feed_golden_burger',
+      rarity: 'crit',
+      weight: 16,
+      title: 'КРИТ! Золотой бургер',
+      text: 'ВОУ! {user} достал(а) легендарный золотой бургер для {pet}!',
+      deltas: { satiety: 36, hydration: -3, mood: 14, energy: 8 }
+    },
+    {
+      id: 'feed_chili',
+      rarity: 'quirky',
+      weight: 14,
+      title: 'Жгучий перчик',
+      text: '{user} скормил(а) {pet} острый перец — сытно, но срочно нужна вода!',
+      deltas: { satiety: 16, hydration: -16, mood: -4, energy: 6 }
+    },
+    {
+      id: 'feed_drop',
+      rarity: 'fail',
+      weight: 12,
+      title: 'Уронил миску',
+      text: 'Упс! {pet} засмотрелся на чат и смахнул еду на пол мимо миски.',
+      deltas: { satiety: 4, hydration: 0, mood: -5, energy: -1 }
+    }
+  ],
+  drink: [
+    {
+      id: 'drink_water',
+      rarity: 'common',
+      weight: 34,
+      title: 'Чистая водичка',
+      text: '{user} налил(а) {pet} прохладной воды.',
+      deltas: { satiety: 0, hydration: 26, mood: 3, energy: 4 }
+    },
+    {
+      id: 'drink_tea',
+      rarity: 'common',
+      weight: 24,
+      title: 'Тёплый чай',
+      text: '{user} заварил(а) {pet} ароматный травяной чай.',
+      deltas: { satiety: 2, hydration: 22, mood: 7, energy: 5 }
+    },
+    {
+      id: 'drink_elixir',
+      rarity: 'crit',
+      weight: 16,
+      title: 'КРИТ! Эликсир бодрости',
+      text: 'МАГИЯ! {user} угостил(а) {pet} искрящимся эликсиром свежести!',
+      deltas: { satiety: 4, hydration: 40, mood: 12, energy: 14 }
+    },
+    {
+      id: 'drink_espresso',
+      rarity: 'quirky',
+      weight: 14,
+      title: 'Двойной эспрессо',
+      text: '{user} дал(а) {pet} кофе! Энергия взлетела, но во рту сухо.',
+      deltas: { satiety: -2, hydration: 6, mood: 5, energy: 24 }
+    },
+    {
+      id: 'drink_spill',
+      rarity: 'fail',
+      weight: 12,
+      title: 'Расплескал стакан',
+      text: '{pet} попытался попить лапкой и опрокинул половину стакана.',
+      deltas: { satiety: 0, hydration: 6, mood: -4, energy: -1 }
+    }
+  ],
+  play: [
+    {
+      id: 'play_ball',
+      rarity: 'common',
+      weight: 34,
+      title: 'Игра с мячиком',
+      text: '{user} погонял(а) с {pet} светящийся мячик!',
+      deltas: { satiety: -7, hydration: -8, mood: 24, energy: -12 }
+    },
+    {
+      id: 'play_coop',
+      rarity: 'common',
+      weight: 24,
+      title: 'Кооп на приставке',
+      text: '{user} и {pet} прошли босса в коопе!',
+      deltas: { satiety: -5, hydration: -6, mood: 20, energy: -9 }
+    },
+    {
+      id: 'play_jackpot',
+      rarity: 'crit',
+      weight: 16,
+      title: 'КРИТ! Идеальное комбо',
+      text: 'ХАЙП! {user} устроил(а) для {pet} супер-вечеринку, счастье зашкаливает!',
+      deltas: { satiety: -6, hydration: -7, mood: 38, energy: -10 }
+    },
+    {
+      id: 'play_box',
+      rarity: 'quirky',
+      weight: 14,
+      title: 'Картонная коробка',
+      text: '{user} принёс(ла) пустую коробку — {pet} просто залез внутрь и залип.',
+      deltas: { satiety: -2, hydration: -2, mood: 12, energy: 4 }
+    },
+    {
+      id: 'play_bored',
+      rarity: 'fail',
+      weight: 12,
+      title: 'Промах мимо игрушки',
+      text: '{pet} не поймал(а) игрушку и слегка обиделся на гравитацию.',
+      deltas: { satiety: -3, hydration: -3, mood: 3, energy: -7 }
+    }
+  ],
+  sleep: [
+    {
+      id: 'sleep_nap',
+      rarity: 'common',
+      weight: 42,
+      title: 'Уютный плед',
+      text: '{user} укрыл(а) {pet} мягким пледом. Сладких снов!',
+      deltas: { satiety: -4, hydration: -4, mood: 4, energy: 26 },
+      sleepDurationSec: 25
+    },
+    {
+      id: 'sleep_dream',
+      rarity: 'crit',
+      weight: 24,
+      title: 'КРИТ! Сон про вкусняшки',
+      text: '{user} спел(а) колыбельную, и {pet} уснул(а) крепчайшим сном!',
+      deltas: { satiety: -2, hydration: -2, mood: 12, energy: 42 },
+      sleepDurationSec: 30
+    },
+    {
+      id: 'sleep_powernap',
+      rarity: 'quirky',
+      weight: 20,
+      title: 'Турбо-дрёма',
+      text: '{pet} поспал(а) 5 минут как 5 часов, но проснулся с сушняком.',
+      deltas: { satiety: -5, hydration: -10, mood: 2, energy: 30 },
+      sleepDurationSec: 12
+    },
+    {
+      id: 'sleep_nightmare',
+      rarity: 'fail',
+      weight: 14,
+      title: 'Ворочался во сне',
+      text: '{pet} приснился пустой холодильник, отдохнул лишь чуть-чуть.',
+      deltas: { satiety: -4, hydration: -3, mood: -5, energy: 10 },
+      sleepDurationSec: 10
+    }
+  ],
+  pet: [
+    {
+      id: 'pet_purr',
+      rarity: 'common',
+      weight: 42,
+      title: 'Почёсывание за ушком',
+      text: '{user} нежно погладил(а) {pet} за ушком.',
+      deltas: { satiety: 0, hydration: 0, mood: 16, energy: 4 }
+    },
+    {
+      id: 'pet_love',
+      rarity: 'crit',
+      weight: 22,
+      title: 'КРИТ! Абсолютное доверие',
+      text: '{user} растопил(а) сердечко {pet} — питомец мурлычет на весь стрим!',
+      deltas: { satiety: 0, hydration: 0, mood: 28, energy: 10 }
+    },
+    {
+      id: 'pet_static',
+      rarity: 'quirky',
+      weight: 20,
+      title: 'Статический разряд!',
+      text: '{user} погладил(а) {pet} и щёлкнул(а) током! Зато взбодрился.',
+      deltas: { satiety: 0, hydration: -2, mood: 4, energy: 12 }
+    },
+    {
+      id: 'pet_bite',
+      rarity: 'fail',
+      weight: 16,
+      title: 'Лёгкий кусь',
+      text: '{pet} был не в духе и слегка куснул {user} за палец!',
+      deltas: { satiety: 1, hydration: 0, mood: -4, energy: -2 }
+    }
+  ]
+};
+
+const RANDOM_AMBIENT_EVENTS = [
+  {
+    id: 'amb_cookie',
+    rarity: 'crit',
+    title: 'Найдена заначка!',
+    text: '{pet} нашёл(ла) спрятанное печенье под диваном!',
+    deltas: { satiety: 10, hydration: -3, mood: 8, energy: 3 }
+  },
+  {
+    id: 'amb_rain',
+    rarity: 'common',
+    title: 'Поймал каплю',
+    text: '{pet} поймал(а) прохладную капельку росы.',
+    deltas: { satiety: 0, hydration: 9, mood: 4, energy: 2 }
+  },
+  {
+    id: 'amb_zoomies',
+    rarity: 'quirky',
+    title: 'Внезапный тыгыдык!',
+    text: '{pet} неожиданно пробежал(а) три круга по комнате!',
+    deltas: { satiety: -6, hydration: -7, mood: 10, energy: -10 }
+  },
+  {
+    id: 'amb_yawn',
+    rarity: 'common',
+    title: 'Заразительный зевок',
+    text: '{pet} сладко зевнул(а), глядя на чат.',
+    deltas: { satiety: -2, hydration: -2, mood: -2, energy: -6 }
+  },
+  {
+    id: 'amb_sneeze',
+    rarity: 'fail',
+    title: 'Апчхи!',
+    text: '{pet} громко чихнул(а) от пылинки.',
+    deltas: { satiety: -1, hydration: -4, mood: -4, energy: -3 }
+  }
+];
+
+function clamp(val, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(val) || 0));
+}
+
+function round1(val) {
+  return Math.round(val * 10) / 10;
+}
+
+function pickWeighted(items, rng = Math.random) {
+  const total = items.reduce((acc, item) => acc + item.weight, 0);
+  let roll = rng() * total;
+  for (const item of items) {
+    roll -= item.weight;
+    if (roll <= 0) return item;
+  }
+  return items[items.length - 1];
+}
+
+function createInitialState(now = Date.now()) {
+  return {
+    needs: {
+      satiety: 78,
+      hydration: 74,
+      mood: 80,
+      energy: 82
+    },
+    state: 'happy',
+    stateDetail: 'Счастлив и бодр',
+    harmony: true,
+    sleepingUntil: 0,
+    isDead: false,
+    diedAt: 0,
+    deathReason: '',
+    deaths: 0,
+    dangerSinceAt: 0,
+    reviveAt: 0,
+    careScore: 0,
+    totalInteractions: 0,
+    lastTickAt: now,
+    lastRandomEventAt: now,
+    cooldowns: {
+      lastAnyActionAt: 0,
+      perAction: {},
+      perUser: {}
+    },
+    viewers: {},
+    logs: []
+  };
+}
+
+class TamagotchiEngine {
+  constructor(options = {}) {
+    this.getConfig = options.getConfig;
+    this.rng = options.rng || Math.random;
+    this.now = options.now || (() => Date.now());
+    this.persist = options.persist !== false;
+    this.listeners = new Set();
+    this.data = this._loadState();
+    this._recomputeState(this.now());
+  }
+
+  _loadState() {
+    if (!this.persist) {
+      return createInitialState(this.now());
+    }
+    ensureDirectories();
+    if (!fs.existsSync(STATE_PATH)) {
+      const initial = createInitialState(this.now());
+      this._saveState(initial);
+      return initial;
+    }
+    try {
+      const raw = fs.readFileSync(STATE_PATH, 'utf8');
+      const parsed = JSON.parse(raw);
+      const base = createInitialState(this.now());
+      return {
+        ...base,
+        ...parsed,
+        needs: { ...base.needs, ...(parsed.needs || {}) },
+        cooldowns: {
+          ...base.cooldowns,
+          ...(parsed.cooldowns || {}),
+          perAction: { ...((parsed.cooldowns && parsed.cooldowns.perAction) || {}) },
+          perUser: { ...((parsed.cooldowns && parsed.cooldowns.perUser) || {}) }
+        },
+        viewers: parsed.viewers || {},
+        logs: Array.isArray(parsed.logs) ? parsed.logs.slice(0, 40) : []
+      };
+    } catch (err) {
+      console.error('[Engine] Ошибка чтения state.json, создаём новое состояние:', err.message);
+      return createInitialState(this.now());
+    }
+  }
+
+  _saveState(target = this.data) {
+    if (!this.persist) return;
+    ensureDirectories();
+    fs.writeFileSync(STATE_PATH, JSON.stringify(target, null, 2), 'utf8');
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  emit(eventType, payload = {}) {
+    const snapshot = this.getSnapshot();
+    for (const fn of this.listeners) {
+      try {
+        fn({ type: eventType, payload, snapshot });
+      } catch (err) {
+        console.error('[Engine] Ошибка подписчика:', err.message);
+      }
+    }
+  }
+
+  _isSleeping(now) {
+    return !this.data.isDead && this.data.sleepingUntil > now;
+  }
+
+  _getDeathReason() {
+    const { satiety, hydration, mood, energy } = this.data.needs;
+    const lowest = [
+      { k: 'satiety', v: satiety, reason: 'Умер от голода' },
+      { k: 'hydration', v: hydration, reason: 'Умер от жажды' },
+      { k: 'mood', v: mood, reason: 'Умер от глубокой тоски' },
+      { k: 'energy', v: energy, reason: 'Умер от полного истощения' }
+    ].sort((a, b) => a.v - b.v)[0];
+    return lowest.reason;
+  }
+
+  _getEffectiveGraceMs(cfg) {
+    const graceSec = Math.max(0, Number(cfg.death?.gracePeriodSec ?? 90));
+    const timeScale = Math.max(0.1, Number(cfg.pet?.timeScale) || 1);
+    return Math.round((graceSec * 1000) / timeScale);
+  }
+
+  _recomputeState(now = this.now()) {
+    const cfg = this.getConfig();
+    const { satiety, hydration, mood, energy } = this.data.needs;
+    const minNeed = Math.min(satiety, hydration, mood, energy);
+    const avgNeed = (satiety + hydration + mood + energy) / 4;
+    const sleeping = this._isSleeping(now);
+
+    if (this.data.isDead) {
+      this.data.state = 'critical';
+      this.data.stateDetail = this.data.deathReason || 'Питомец погиб';
+      this.data.harmony = false;
+      this.data.dangerSinceAt = 0;
+      return;
+    }
+
+    const deathEnabled = Boolean(cfg.death?.enabled);
+    const threshold = clamp(cfg.death?.criticalThreshold ?? 0, 0, 20);
+    if (deathEnabled && minNeed <= threshold) {
+      if (!this.data.dangerSinceAt) {
+        this.data.dangerSinceAt = now;
+      }
+    } else {
+      this.data.dangerSinceAt = 0;
+    }
+
+    this.data.harmony = minNeed >= 60;
+
+    if (sleeping) {
+      this.data.state = 'critical';
+      this.data.stateDetail = 'Спит и восстанавливает силы';
+      return;
+    }
+
+    if (energy <= 15 || minNeed <= 10 || avgNeed <= 22) {
+      this.data.state = 'critical';
+      if (energy <= 15) {
+        this.data.stateDetail = 'Критическая усталость — вырубается!';
+      } else if (satiety <= 10) {
+        this.data.stateDetail = 'Критически голоден!';
+      } else if (hydration <= 10) {
+        this.data.stateDetail = 'Критическая жажда!';
+      } else {
+        this.data.stateDetail = 'Критическое истощение!';
+      }
+      return;
+    }
+
+    if (minNeed < 35 || avgNeed < 45) {
+      this.data.state = 'bad';
+      const lowest = [
+        { k: 'satiety', v: satiety, msg: 'Голоден и просит еды' },
+        { k: 'hydration', v: hydration, msg: 'Хочет пить' },
+        { k: 'mood', v: mood, msg: 'Грустит и скучает' },
+        { k: 'energy', v: energy, msg: 'Устал и зевает' }
+      ].sort((a, b) => a.v - b.v)[0];
+      this.data.stateDetail = lowest.msg;
+      return;
+    }
+
+    if (minNeed >= 70 && avgNeed >= 78) {
+      this.data.state = 'happy';
+      this.data.stateDetail = this.data.harmony
+        ? 'Счастлив! Все потребности в гармонии'
+        : 'Отличное настроение!';
+      return;
+    }
+
+    this.data.state = 'normal';
+    this.data.stateDetail = 'Спокоен и следит за чатом';
+  }
+
+  _pushLog(entry) {
+    this.data.logs.unshift({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: this.now(),
+      ...entry
+    });
+    if (this.data.logs.length > 40) {
+      this.data.logs = this.data.logs.slice(0, 40);
+    }
+  }
+
+  _applyDeltas(deltas) {
+    const n = this.data.needs;
+    n.satiety = round1(clamp(n.satiety + (deltas.satiety || 0)));
+    n.hydration = round1(clamp(n.hydration + (deltas.hydration || 0)));
+    n.mood = round1(clamp(n.mood + (deltas.mood || 0)));
+    n.energy = round1(clamp(n.energy + (deltas.energy || 0)));
+  }
+
+  _triggerDeath(now, reason) {
+    const cfg = this.getConfig();
+    this.data.isDead = true;
+    this.data.diedAt = now;
+    this.data.deathReason = reason || this._getDeathReason();
+    this.data.deaths = (this.data.deaths || 0) + 1;
+    this.data.sleepingUntil = 0;
+    this.data.dangerSinceAt = 0;
+
+    const autoSec = Math.max(0, Number(cfg.death?.autoReviveSec ?? 0));
+    this.data.reviveAt = autoSec > 0 ? now + autoSec * 1000 : 0;
+
+    const logEntry = {
+      kind: 'death',
+      action: 'death',
+      emoji: '💀',
+      rarity: 'fail',
+      title: 'Питомец погиб',
+      message: `${cfg.pet.name} погиб (${this.data.deathReason}).`,
+      user: 'Система',
+      source: 'system',
+      deltas: {}
+    };
+    this._pushLog(logEntry);
+    this._recomputeState(now);
+    this._saveState();
+    this.emit('death', logEntry);
+    return logEntry;
+  }
+
+  killPet(reason = 'Тестовая гибель') {
+    const now = this.now();
+    if (this.data.isDead) {
+      return this.getSnapshot(now);
+    }
+    this._triggerDeath(now, reason);
+    return this.getSnapshot(now);
+  }
+
+  revive({ user = 'Система', source = 'dashboard', customNow } = {}) {
+    const now = customNow ?? this.now();
+    const cfg = this.getConfig();
+    if (!this.data.isDead) {
+      return { ok: false, error: 'not_dead', message: `${cfg.pet.name} сейчас жив!` };
+    }
+
+    const restoreVal = round1(clamp(cfg.death?.reviveNeedsPercent ?? 55, 10, 100));
+    this.data.isDead = false;
+    this.data.diedAt = 0;
+    this.data.deathReason = '';
+    this.data.reviveAt = 0;
+    this.data.dangerSinceAt = 0;
+    this.data.sleepingUntil = 0;
+    this.data.needs = {
+      satiety: restoreVal,
+      hydration: restoreVal,
+      mood: restoreVal,
+      energy: restoreVal
+    };
+
+    const logEntry = {
+      kind: 'revive',
+      action: 'revive',
+      actionLabel: 'Воскресить',
+      emoji: '✨',
+      rarity: 'crit',
+      title: 'Воскрешение!',
+      message: source === 'auto'
+        ? `${cfg.pet.name} возродился с новыми силами!`
+        : `${user} воскресил(а) ${cfg.pet.name}!`,
+      user,
+      source,
+      deltas: {}
+    };
+    this._pushLog(logEntry);
+    this._recomputeState(now);
+    this._saveState();
+    this.emit('revive', logEntry);
+    return {
+      ok: true,
+      result: logEntry,
+      snapshot: this.getSnapshot(now)
+    };
+  }
+
+  /**
+   * Тик экономики потребностей. Возвращает null, если на паузе или прошло <= 0 мс.
+   */
+  tick(customNow) {
+    const now = customNow ?? this.now();
+    const cfg = this.getConfig();
+    const elapsedMs = Math.max(0, now - (this.data.lastTickAt || now));
+    this.data.lastTickAt = now;
+
+    if (this.data.isDead) {
+      if (this.data.reviveAt > 0 && now >= this.data.reviveAt) {
+        this.revive({ user: 'Время', source: 'auto', customNow: now });
+        return { ticked: true, randomEvent: null, autoRevived: true };
+      }
+      return { ticked: false, randomEvent: null };
+    }
+
+    if (cfg.pet.paused || elapsedMs <= 0) {
+      if (this.data.sleepingUntil > 0 && this.data.sleepingUntil <= now) {
+        this.data.sleepingUntil = 0;
+        this._recomputeState(now);
+        this._saveState();
+        this.emit('state_update');
+      }
+      return { ticked: false, randomEvent: null };
+    }
+
+    const timeScale = Math.max(0.1, Number(cfg.pet.timeScale) || 1);
+    const minutes = (elapsedMs / 60000) * timeScale;
+    const base = cfg.pet.decayPerMinute;
+    const n = this.data.needs;
+
+    const sleeping = this._isSleeping(now);
+
+    if (sleeping) {
+      // Во время сна энергия быстро восстанавливается, а голод/жажда тратятся вдвое медленнее
+      n.satiety = round1(clamp(n.satiety - base.satiety * 0.5 * minutes));
+      n.hydration = round1(clamp(n.hydration - base.hydration * 0.5 * minutes));
+      n.mood = round1(clamp(n.mood - base.mood * 0.3 * minutes));
+      n.energy = round1(clamp(n.energy + 18 * minutes));
+      if (n.energy >= 98) {
+        this.data.sleepingUntil = 0;
+      }
+    } else {
+      // Взаимосвязанный расход: при сильном голоде или жажде настроение и энергия падают быстрее
+      const hungerStress = n.satiety < 25 || n.hydration < 25 ? 1.75 : 1;
+      const tiredStress = n.energy < 25 ? 1.35 : 1;
+
+      n.satiety = round1(clamp(n.satiety - base.satiety * minutes));
+      n.hydration = round1(clamp(n.hydration - base.hydration * minutes));
+      n.mood = round1(clamp(n.mood - base.mood * hungerStress * tiredStress * minutes));
+      n.energy = round1(clamp(n.energy - base.energy * (n.satiety < 20 ? 1.35 : 1) * minutes));
+    }
+
+    let randomEvent = null;
+    const eventsCfg = cfg.pet.randomEvents || {};
+    const eventsEnabled = eventsCfg.enabled !== false;
+    const allowSleeping = Boolean(eventsCfg.allowWhileSleeping);
+    const eventIntervalMs = Math.max(15000, (cfg.pet.randomEventIntervalSec || 120) * 1000) / timeScale;
+    if (
+      eventsEnabled &&
+      (!sleeping || allowSleeping) &&
+      now - (this.data.lastRandomEventAt || now) >= eventIntervalMs
+    ) {
+      this.data.lastRandomEventAt = now;
+      if (this.rng() < (cfg.pet.randomEventChance ?? 0.35)) {
+        randomEvent = this.triggerRandomEvent(now, false);
+      }
+    }
+
+    this._recomputeState(now);
+
+    // Проверка смерти после окончания отсрочки спасения
+    if (cfg.death?.enabled && this.data.dangerSinceAt > 0) {
+      const effectiveGraceMs = this._getEffectiveGraceMs(cfg);
+      if (now - this.data.dangerSinceAt >= effectiveGraceMs) {
+        this._triggerDeath(now, this._getDeathReason());
+        return { ticked: true, randomEvent, died: true };
+      }
+    }
+
+    this._saveState();
+    this.emit('tick', { randomEvent });
+    return { ticked: true, randomEvent };
+  }
+
+  triggerRandomEvent(customNow, shouldSave = true, forcedEventId = null) {
+    if (this.data.isDead) return null;
+    const now = customNow ?? this.now();
+    const cfg = this.getConfig();
+    const forced = forcedEventId
+      ? RANDOM_AMBIENT_EVENTS.find((e) => e.id === forcedEventId)
+      : null;
+    let ev = forced;
+    if (!ev) {
+      const weights = cfg.pet.randomEvents?.weights || {};
+      const pool = RANDOM_AMBIENT_EVENTS
+        .map((e) => ({ ev: e, weight: weights[e.id] === undefined ? 1 : Math.max(0, Number(weights[e.id]) || 0) }))
+        .filter((item) => item.weight > 0);
+      if (pool.length === 0) return null;
+      ev = pickWeighted(pool, this.rng).ev;
+    }
+    this._applyDeltas(ev.deltas);
+    const formatted = ev.text.replace(/\{pet\}/g, cfg.pet.name);
+
+    const logEntry = {
+      kind: 'random_event',
+      action: 'event',
+      eventId: ev.id,
+      rarity: ev.rarity,
+      title: ev.title,
+      message: formatted,
+      user: cfg.pet.name,
+      source: 'random',
+      deltas: ev.deltas
+    };
+    this._pushLog(logEntry);
+    this._recomputeState(now);
+    if (shouldSave) {
+      this._saveState();
+      this.emit('random_event', logEntry);
+    }
+    return logEntry;
+  }
+
+  getCooldownStatus(action, user, now = this.now()) {
+    const cfg = this.getConfig();
+    const cd = cfg.cooldowns;
+    const normalizedUser = String(user || 'anonymous').trim().toLowerCase();
+
+    const anyLeftMs = Math.max(0, (this.data.cooldowns.lastAnyActionAt || 0) + cd.globalAnyActionSec * 1000 - now);
+    const actionSec = cd.perActionSec[action] ?? 15;
+    const actionLast = (this.data.cooldowns.perAction && this.data.cooldowns.perAction[action]) || 0;
+    const actionLeftMs = Math.max(0, actionLast + actionSec * 1000 - now);
+
+    const userLast = (this.data.cooldowns.perUser && this.data.cooldowns.perUser[normalizedUser]) || 0;
+    const userLeftMs = Math.max(0, userLast + cd.perUserSec * 1000 - now);
+
+    const maxLeftMs = Math.max(anyLeftMs, actionLeftMs, userLeftMs);
+    let reason = null;
+    if (maxLeftMs > 0) {
+      if (actionLeftMs === maxLeftMs) {
+        reason = 'action';
+      } else if (userLeftMs === maxLeftMs) {
+        reason = 'user';
+      } else {
+        reason = 'global';
+      }
+    }
+
+    return {
+      blocked: maxLeftMs > 0,
+      remainingSec: Math.ceil(maxLeftMs / 1000),
+      reason,
+      actionRemainingSec: Math.ceil(actionLeftMs / 1000),
+      userRemainingSec: Math.ceil(userLeftMs / 1000),
+      globalRemainingSec: Math.ceil(anyLeftMs / 1000)
+    };
+  }
+
+  /**
+   * Выполняет взаимодействие зрителя с питомцем.
+   * source: 'chat' | 'channel_points' | 'dashboard'
+   */
+  performAction({ action, user = 'Зритель', source = 'chat', bypassCooldown = false, customNow }) {
+    const now = customNow ?? this.now();
+    const cfg = this.getConfig();
+    const displayUser = String(user || 'Зритель').trim() || 'Зритель';
+
+    if (action === 'revive') {
+      return this.revive({ user: displayUser, source, customNow: now });
+    }
+
+    if (!ACTION_META[action]) {
+      return { ok: false, error: 'unknown_action', message: `Неизвестное действие: ${action}` };
+    }
+
+    if (this.data.isDead) {
+      return {
+        ok: false,
+        error: 'pet_dead',
+        message: `💀 ${cfg.pet.name} погиб (${this.data.deathReason})! Используй !воскресить.`
+      };
+    }
+
+    const normalizedUser = displayUser.toLowerCase();
+
+    const shouldBypass =
+      bypassCooldown ||
+      (source === 'channel_points' && cfg.cooldowns.channelPointsBypassCooldown);
+
+    if (!shouldBypass) {
+      const cdStatus = this.getCooldownStatus(action, displayUser, now);
+      if (cdStatus.blocked) {
+        let reasonText = `подожди ${cdStatus.remainingSec} сек.`;
+        if (cdStatus.reason === 'action') {
+          reasonText = `действие «${ACTION_META[action].label}» на откате (${cdStatus.remainingSec} сек.)`;
+        } else if (cdStatus.reason === 'user') {
+          reasonText = `${displayUser}, твой персональный откат ещё ${cdStatus.remainingSec} сек.`;
+        }
+        return {
+          ok: false,
+          error: 'cooldown',
+          cooldown: cdStatus,
+          message: `⏳ Откат: ${reasonText}`
+        };
+      }
+    }
+
+    // Проверка специальных условий экономики до броска рандома
+    let outcome;
+    const n = this.data.needs;
+
+    if (action === 'play' && n.energy < 15) {
+      outcome = {
+        id: 'play_too_tired',
+        rarity: 'fail',
+        title: 'Слишком устал',
+        text: '{pet} слишком вымотался для игр! Сначала нужно !спать или попить.',
+        deltas: { satiety: -1, hydration: -2, mood: -4, energy: 0 }
+      };
+    } else if (action === 'feed' && n.satiety >= 93 && this.rng() < 0.65) {
+      outcome = {
+        id: 'feed_overeat',
+        rarity: 'quirky',
+        title: 'Переел!',
+        text: '{user} перекормил(а) {pet} — животик набит, двигаться лень!',
+        deltas: { satiety: 7, hydration: -5, mood: -6, energy: -8 }
+      };
+    } else {
+      outcome = pickWeighted(RNG_TABLES[action], this.rng);
+    }
+
+    // Если питомец спал, активная еда/игра будит его
+    if (action !== 'sleep' && this._isSleeping(now)) {
+      this.data.sleepingUntil = 0;
+    }
+
+    // Если команда сна, запускаем короткий сон/отдых
+    if (action === 'sleep') {
+      const durSec = outcome.sleepDurationSec || 20;
+      const timeScale = Math.max(0.1, Number(cfg.pet.timeScale) || 1);
+      this.data.sleepingUntil = now + Math.round((durSec * 1000) / timeScale);
+    }
+
+    this._applyDeltas(outcome.deltas);
+
+    // Запись откатов (если это не обход и не мгновенная пропуск-кнопка)
+    if (!shouldBypass) {
+      this.data.cooldowns.lastAnyActionAt = now;
+      this.data.cooldowns.perAction[action] = now;
+      this.data.cooldowns.perUser[normalizedUser] = now;
+
+      // Чистим устаревшие персональные откаты, чтобы файл не разрастался
+      const expireBefore = now - Math.max(300000, cfg.cooldowns.perUserSec * 2000);
+      for (const [u, ts] of Object.entries(this.data.cooldowns.perUser)) {
+        if (ts < expireBefore) delete this.data.cooldowns.perUser[u];
+      }
+    }
+
+    // Экономика наград (очки заботы)
+    const harmonyMult = this.data.harmony ? 1.25 : 1;
+    const rarityScore = outcome.rarity === 'crit' ? 25 : outcome.rarity === 'fail' ? 3 : 10;
+    const earnedScore = Math.round(rarityScore * harmonyMult);
+
+    this.data.careScore += earnedScore;
+    this.data.totalInteractions += 1;
+
+    if (!this.data.viewers[normalizedUser]) {
+      this.data.viewers[normalizedUser] = {
+        name: displayUser,
+        score: 0,
+        actions: 0,
+        crits: 0,
+        lastActionAt: now
+      };
+    }
+    const viewer = this.data.viewers[normalizedUser];
+    viewer.name = displayUser;
+    viewer.score += earnedScore;
+    viewer.actions += 1;
+    if (outcome.rarity === 'crit') viewer.crits += 1;
+    viewer.lastActionAt = now;
+
+    const message = outcome.text
+      .replace(/\{user\}/g, displayUser)
+      .replace(/\{pet\}/g, cfg.pet.name);
+
+    const logEntry = {
+      kind: 'action',
+      action,
+      actionLabel: ACTION_META[action].label,
+      emoji: ACTION_META[action].emoji,
+      rarity: outcome.rarity,
+      title: outcome.title,
+      message,
+      user: displayUser,
+      source,
+      deltas: outcome.deltas,
+      earnedScore
+    };
+
+    this._pushLog(logEntry);
+    this._recomputeState(now);
+    this._saveState();
+    this.emit('action', logEntry);
+
+    return {
+      ok: true,
+      result: logEntry,
+      snapshot: this.getSnapshot(now)
+    };
+  }
+
+  setNeeds(partialNeeds) {
+    const now = this.now();
+    for (const key of ['satiety', 'hydration', 'mood', 'energy']) {
+      if (partialNeeds[key] !== undefined) {
+        this.data.needs[key] = round1(clamp(partialNeeds[key]));
+      }
+    }
+    this._recomputeState(now);
+    this._saveState();
+    this.emit('admin_update');
+    return this.getSnapshot(now);
+  }
+
+  wakeUp() {
+    const now = this.now();
+    this.data.sleepingUntil = 0;
+    this._recomputeState(now);
+    this._saveState();
+    this.emit('admin_update');
+    return this.getSnapshot(now);
+  }
+
+  resetCooldowns() {
+    this.data.cooldowns = { lastAnyActionAt: 0, perAction: {}, perUser: {} };
+    this._saveState();
+    this.emit('admin_update');
+    return this.getSnapshot();
+  }
+
+  resetPet() {
+    const fresh = createInitialState(this.now());
+    this.data = fresh;
+    this._recomputeState(this.now());
+    this._pushLog({
+      kind: 'system',
+      action: 'reset',
+      rarity: 'common',
+      title: 'Новая жизнь',
+      message: 'Тамагочи перезапущен с полными силами!',
+      user: 'Система',
+      source: 'dashboard',
+      deltas: {}
+    });
+    this._saveState();
+    this.emit('admin_update');
+    return this.getSnapshot();
+  }
+
+  getTopViewers(limit = 10) {
+    return Object.values(this.data.viewers)
+      .sort((a, b) => b.score - a.score || b.actions - a.actions)
+      .slice(0, limit);
+  }
+
+  getStatusChatSummary() {
+    const snap = this.getSnapshot();
+    const { needs, stateMeta, petName } = snap;
+    if (snap.isDead) {
+      const rev = snap.reviveRemainingSec != null
+        ? `Авто-возрождение через ${snap.reviveRemainingSec}с.`
+        : 'Напиши !воскресить.';
+      return `💀 ${petName} погиб (${snap.deathReason}). ${rev}`;
+    }
+    return `${petName} сейчас: ${stateMeta.label} | Сытость: ${Math.round(needs.satiety)}% | Вода: ${Math.round(needs.hydration)}% | Настроение: ${Math.round(needs.mood)}% | Энергия: ${Math.round(needs.energy)}%`;
+  }
+
+  getSnapshot(now = this.now()) {
+    const cfg = this.getConfig();
+    this._recomputeState(now);
+
+    const cooldowns = {};
+    for (const actionKey of Object.keys(ACTION_META)) {
+      const actionSec = cfg.cooldowns.perActionSec[actionKey] ?? 15;
+      const lastAction = (this.data.cooldowns.perAction && this.data.cooldowns.perAction[actionKey]) || 0;
+      const anyLeft = Math.max(0, (this.data.cooldowns.lastAnyActionAt || 0) + cfg.cooldowns.globalAnyActionSec * 1000 - now);
+      const actLeft = Math.max(0, lastAction + actionSec * 1000 - now);
+      cooldowns[actionKey] = {
+        remainingSec: Math.ceil(Math.max(anyLeft, actLeft) / 1000),
+        totalSec: actionSec
+      };
+    }
+
+    let deathDangerRemainingSec = null;
+    if (cfg.death?.enabled && !this.data.isDead && this.data.dangerSinceAt > 0) {
+      const effectiveGraceMs = this._getEffectiveGraceMs(cfg);
+      deathDangerRemainingSec = Math.max(0, Math.ceil((effectiveGraceMs - (now - this.data.dangerSinceAt)) / 1000));
+    }
+
+    const reviveRemainingSec =
+      this.data.isDead && this.data.reviveAt > 0
+        ? Math.max(0, Math.ceil((this.data.reviveAt - now) / 1000))
+        : null;
+
+    return {
+      petName: cfg.pet.name,
+      needs: { ...this.data.needs },
+      state: this.data.state,
+      stateMeta: STATE_META[this.data.state],
+      stateDetail: this.data.stateDetail,
+      harmony: this.data.harmony,
+      isSleeping: this._isSleeping(now),
+      sleepingRemainingSec: Math.max(0, Math.ceil((this.data.sleepingUntil - now) / 1000)),
+      isDead: this.data.isDead,
+      deathReason: this.data.deathReason,
+      deaths: this.data.deaths || 0,
+      deathEnabled: Boolean(cfg.death?.enabled),
+      deathDangerRemainingSec,
+      reviveRemainingSec,
+      careScore: this.data.careScore,
+      totalInteractions: this.data.totalInteractions,
+      paused: cfg.pet.paused,
+      timeScale: cfg.pet.timeScale,
+      cooldowns,
+      topViewers: this.getTopViewers(10),
+      logs: this.data.logs.slice(0, 20),
+      serverNow: now
+    };
+  }
+}
+
+module.exports = {
+  ACTION_META,
+  STATE_META,
+  RNG_TABLES,
+  RANDOM_AMBIENT_EVENTS,
+  TamagotchiEngine,
+  createInitialState
+};

@@ -1,0 +1,201 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { DEFAULT_CONFIG } = require('../src/config');
+const { TamagotchiEngine } = require('../src/engine');
+const { parseIrcLine, TwitchChatClient } = require('../src/twitch/irc');
+
+function makeEngine({ rngVal = 0.2, startTime = 1_000_000 } = {}) {
+  let now = startTime;
+  const cfg = structuredClone(DEFAULT_CONFIG);
+  const engine = new TamagotchiEngine({
+    getConfig: () => cfg,
+    rng: () => rngVal,
+    now: () => now,
+    persist: false
+  });
+  return {
+    engine,
+    cfg,
+    advanceMs: (ms) => {
+      now += ms;
+      return now;
+    }
+  };
+}
+
+test('4 states compute accurately from needs and sleep', () => {
+  const { engine } = makeEngine();
+
+  engine.setNeeds({ satiety: 90, hydration: 90, mood: 90, energy: 90 });
+  assert.equal(engine.getSnapshot().state, 'happy');
+  assert.equal(engine.getSnapshot().harmony, true);
+
+  engine.setNeeds({ satiety: 60, hydration: 60, mood: 60, energy: 60 });
+  assert.equal(engine.getSnapshot().state, 'normal');
+
+  engine.setNeeds({ satiety: 28, hydration: 70, mood: 70, energy: 70 });
+  assert.equal(engine.getSnapshot().state, 'bad');
+
+  engine.setNeeds({ satiety: 10, hydration: 70, mood: 70, energy: 70 });
+  assert.equal(engine.getSnapshot().state, 'critical');
+});
+
+test('cooldowns enforce global, per-action, and per-user limits while channel points bypass', () => {
+  const { engine, cfg, advanceMs } = makeEngine();
+  cfg.cooldowns.globalAnyActionSec = 3;
+  cfg.cooldowns.perActionSec.feed = 15;
+  cfg.cooldowns.perUserSec = 45;
+
+  const r1 = engine.performAction({ action: 'feed', user: 'Alice', source: 'chat' });
+  assert.equal(r1.ok, true);
+
+  // Другой пользователь сразу после -> блокировка по глобальному анти-флуду (3с)
+  const r2 = engine.performAction({ action: 'drink', user: 'Bob', source: 'chat' });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.error, 'cooldown');
+
+  // Через 4 сек Bob может напоить, но feed всё ещё на откате 15с
+  advanceMs(4000);
+  const r3 = engine.performAction({ action: 'feed', user: 'Bob', source: 'chat' });
+  assert.equal(r3.ok, false);
+  assert.equal(r3.cooldown.reason, 'action');
+
+  const r4 = engine.performAction({ action: 'drink', user: 'Bob', source: 'chat' });
+  assert.equal(r4.ok, true);
+
+  // Alice всё ещё на персональном откате (45с) для любого действия
+  advanceMs(5000);
+  const r5 = engine.performAction({ action: 'pet', user: 'Alice', source: 'chat' });
+  assert.equal(r5.ok, false);
+  assert.equal(r5.cooldown.reason, 'user');
+
+  // Баллы канала обходят откаты
+  const r6 = engine.performAction({ action: 'pet', user: 'Alice', source: 'channel_points' });
+  assert.equal(r6.ok, true);
+
+  // Через 45 сек персональный откат Alice спадает
+  advanceMs(45000);
+  const r7 = engine.performAction({ action: 'pet', user: 'Alice', source: 'chat' });
+  assert.equal(r7.ok, true);
+});
+
+test('need economy interconnects sleep recovery and hunger stress decay', () => {
+  const { engine, advanceMs } = makeEngine();
+
+  // При сильном голоде настроение падает быстрее (1.75x)
+  engine.setNeeds({ satiety: 15, hydration: 80, mood: 80, energy: 80 });
+  advanceMs(60_000);
+  engine.tick();
+  const afterHunger = engine.getSnapshot().needs;
+  assert.ok(afterHunger.mood < 78.5, `Expected mood stress decay, got ${afterHunger.mood}`);
+
+  // Во время сна энергия восстанавливается и состояние становится critical (Спит)
+  engine.setNeeds({ satiety: 80, hydration: 80, mood: 80, energy: 30 });
+  const sleepRes = engine.performAction({ action: 'sleep', user: 'Tester', bypassCooldown: true });
+  assert.equal(sleepRes.ok, true);
+  assert.equal(engine.getSnapshot().isSleeping, true);
+  assert.equal(engine.getSnapshot().state, 'critical');
+
+  const energyBefore = engine.getSnapshot().needs.energy;
+  advanceMs(10_000);
+  engine.tick();
+  assert.ok(engine.getSnapshot().needs.energy > energyBefore);
+});
+
+test('weighted RNG produces distinct outcomes across rolls', () => {
+  const outcomes = new Set();
+  for (const roll of [0.05, 0.65, 0.80, 0.95]) {
+    const { engine } = makeEngine({ rngVal: roll });
+    const res = engine.performAction({ action: 'feed', user: 'Tester', bypassCooldown: true });
+    assert.equal(res.ok, true);
+    outcomes.add(res.result.rarity);
+  }
+  assert.ok(outcomes.has('common'));
+  assert.ok(outcomes.has('crit'));
+  assert.ok(outcomes.has('quirky'));
+  assert.ok(outcomes.has('fail'));
+});
+
+test('random events respect enabled flag, sleep setting, and weights', () => {
+  // rngVal = 0.2: проходит проверка шанса (0.2 < 0.35) и выбор первого события с весом
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+
+  // Выключаем события целиком
+  cfg.pet.randomEvents.enabled = false;
+  engine.setNeeds({ satiety: 80, hydration: 80, mood: 80, energy: 80 });
+  advanceMs(cfg.pet.randomEventIntervalSec * 1000 + 1000);
+  let res = engine.tick();
+  assert.equal(res.ticked, true);
+  assert.equal(res.randomEvent, null);
+
+  // Включаем, но оставляем только событие amb_yawn (вес 1, остальные 0)
+  cfg.pet.randomEvents.enabled = true;
+  cfg.pet.randomEvents.weights = {
+    amb_cookie: 0,
+    amb_rain: 0,
+    amb_zoomies: 0,
+    amb_yawn: 1,
+    amb_sneeze: 0
+  };
+  advanceMs(cfg.pet.randomEventIntervalSec * 1000 + 1000);
+  res = engine.tick();
+  assert.ok(res.randomEvent, 'expected a random event');
+  assert.equal(res.randomEvent.eventId, 'amb_yawn');
+
+  // Пока спит — событий нет (allowWhileSleeping = false)
+  cfg.pet.randomEventIntervalSec = 15;
+  engine.setNeeds({ satiety: 80, hydration: 80, mood: 80, energy: 30 });
+  engine.performAction({ action: 'sleep', user: 'Tester', bypassCooldown: true });
+  assert.equal(engine.getSnapshot().isSleeping, true);
+  advanceMs(16_000);
+  res = engine.tick();
+  assert.equal(res.randomEvent, null);
+  assert.equal(engine.getSnapshot().isSleeping, true);
+
+  // С allowWhileSleeping = true событие происходит даже во сне
+  cfg.pet.randomEvents.allowWhileSleeping = true;
+  advanceMs(1_000);
+  res = engine.tick();
+  assert.ok(res.randomEvent, 'expected a random event while sleeping when allowed');
+  assert.equal(res.randomEvent.eventId, 'amb_yawn');
+  assert.equal(engine.getSnapshot().isSleeping, true);
+
+  // Если все веса 0 — событие не выбирается и ручной запуск возвращает null
+  cfg.pet.randomEvents.weights = { amb_cookie: 0, amb_rain: 0, amb_zoomies: 0, amb_yawn: 0, amb_sneeze: 0 };
+  assert.equal(engine.triggerRandomEvent(), null);
+
+  // Принудительный запуск конкретного события работает даже при нулевых весах
+  const forced = engine.triggerRandomEvent(undefined, true, 'amb_cookie');
+  assert.ok(forced);
+  assert.equal(forced.eventId, 'amb_cookie');
+});
+
+test('IRC parser extracts display-name and PRIVMSG command text', () => {
+  const parsed = parseIrcLine('@badge-info=;color=#9147FF;display-name=CoolViewer :coolviewer!coolviewer@coolviewer.tmi.twitch.tv PRIVMSG #mychannel :!покормить');
+  assert.equal(parsed.command, 'PRIVMSG');
+  assert.equal(parsed.tags['display-name'], 'CoolViewer');
+  assert.equal(parsed.trailing, '!покормить');
+});
+
+test('TwitchChatClient confirms JOIN and tracks seen messages and commands', () => {
+  const { engine, cfg } = makeEngine();
+  const chat = new TwitchChatClient({
+    getConfig: () => cfg,
+    engine,
+    onStatusChange: () => {}
+  });
+
+  chat.handleRawLine('mychannel', ':tmi.twitch.tv ROOMSTATE #mychannel');
+  assert.equal(chat.getStatus().joined, true);
+
+  chat.handleRawLine('mychannel', '@display-name=Viewer1 :v1!v1@v1.tmi.twitch.tv PRIVMSG #mychannel :привет чат!');
+  chat.handleRawLine('mychannel', '@display-name=Viewer2 :v2!v2@v2.tmi.twitch.tv PRIVMSG #mychannel :!покормить');
+
+  const status = chat.getStatus();
+  assert.equal(status.messagesSeen, 2);
+  assert.equal(status.commandsSeen, 1);
+  assert.equal(status.recentMessages.length, 2);
+  assert.equal(status.recentMessages[0].user, 'Viewer2');
+  assert.equal(status.recentMessages[0].command, 'feed');
+  assert.equal(engine.getSnapshot().totalInteractions, 1);
+});

@@ -1,0 +1,224 @@
+(function () {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('preview') === '1') {
+    document.body.classList.add('preview-bg');
+  }
+
+  const root = document.getElementById('overlay-root');
+  const petNameEl = document.getElementById('pet-name');
+  const statePillEl = document.getElementById('state-pill');
+  const harmonyEl = document.getElementById('harmony-badge');
+  const deathsBadgeEl = document.getElementById('deaths-badge');
+  const petDeathsEl = document.getElementById('pet-deaths');
+  const deathBannerEl = document.getElementById('death-banner');
+  const stageEl = document.getElementById('pet-stage');
+  const spriteEl = document.getElementById('pet-sprite');
+  const placeholderEl = document.getElementById('pet-placeholder');
+  const placeholderSvgEl = document.getElementById('placeholder-svg');
+  const placeholderTagEl = document.getElementById('placeholder-slot-tag');
+  const sleepZzzEl = document.getElementById('sleep-zzz');
+  const stateDetailEl = document.getElementById('state-detail');
+  const commandsStripEl = document.getElementById('commands-strip');
+  const feedBoxEl = document.getElementById('feed-box');
+
+  const bubbleEl = document.getElementById('speech-bubble');
+  const bubbleBadgeEl = document.getElementById('bubble-badge');
+  const bubbleTitleEl = document.getElementById('bubble-title');
+  const bubbleTextEl = document.getElementById('bubble-text');
+  const bubbleDeltasEl = document.getElementById('bubble-deltas');
+
+  const NEED_LABELS = {
+    satiety: 'Сытость',
+    hydration: 'Вода',
+    mood: 'Настроение',
+    energy: 'Энергия'
+  };
+
+  const RARITY_LABELS = {
+    common: 'Обычный',
+    crit: 'КРИТ!',
+    quirky: 'Сюрприз',
+    fail: 'Неудача'
+  };
+
+  const PLACEHOLDER_SVGS = {
+    happy: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#34d399" fill-opacity="0.22" stroke="#6ee7b7" stroke-width="3"/><path d="M26 36 Q30 30 34 36" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round"/><path d="M46 36 Q50 30 54 36" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round"/><path d="M29 48 Q40 58 51 48" stroke="#ecfdf5" stroke-width="3.2" stroke-linecap="round"/><path d="M18 22 L22 14 L26 22 M54 22 L58 14 L62 22" stroke="#6ee7b7" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+    normal: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#60a5fa" fill-opacity="0.2" stroke="#93c5fd" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#eff6ff"/><circle cx="50" cy="37" r="3.2" fill="#eff6ff"/><path d="M32 50 Q40 53 48 50" stroke="#eff6ff" stroke-width="3" stroke-linecap="round"/></svg>`,
+    bad: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#fbbf24" fill-opacity="0.2" stroke="#fde68a" stroke-width="3"/><path d="M26 39 L34 35" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/><path d="M54 39 L46 35" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/><path d="M31 53 Q40 46 49 53" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/></svg>`,
+    critical: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#f87171" fill-opacity="0.22" stroke="#fca5a5" stroke-width="3"/><path d="M25 38 H34 M46 38 H55" stroke="#fee2e2" stroke-width="3" stroke-linecap="round"/><ellipse cx="40" cy="52" rx="5" ry="3.5" stroke="#fee2e2" stroke-width="2.5"/></svg>`
+  };
+
+  let lastSeenLogId = null;
+  let bubbleTimer = null;
+  let latestPayload = null;
+
+  function barColor(val) {
+    if (val >= 65) return '#34d399';
+    if (val >= 35) return '#fbbf24';
+    return '#f87171';
+  }
+
+  function showBubble(log) {
+    if (!log) return;
+    bubbleEl.className = `speech-bubble rarity-${log.rarity || 'common'}`;
+    bubbleBadgeEl.textContent = RARITY_LABELS[log.rarity] || 'Событие';
+    bubbleTitleEl.textContent = log.title || '';
+    bubbleTextEl.textContent = log.message || '';
+
+    bubbleDeltasEl.innerHTML = '';
+    for (const [k, delta] of Object.entries(log.deltas || {})) {
+      if (!delta) continue;
+      const pill = document.createElement('span');
+      pill.className = `delta-pill ${delta > 0 ? 'pos' : 'neg'}`;
+      pill.textContent = `${delta > 0 ? '+' : ''}${delta} ${NEED_LABELS[k] || k}`;
+      bubbleDeltasEl.appendChild(pill);
+    }
+
+    stageEl.classList.remove('react-crit', 'react-action', 'react-fail');
+    void stageEl.offsetWidth;
+    if (log.rarity === 'crit') stageEl.classList.add('react-crit');
+    else if (log.rarity === 'fail') stageEl.classList.add('react-fail');
+    else stageEl.classList.add('react-action');
+
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => {
+      bubbleEl.classList.add('hidden');
+    }, 6500);
+  }
+
+  function render(payload) {
+    latestPayload = payload;
+    const { snapshot, config, assets, actionMeta } = payload;
+    if (!snapshot) return;
+
+    const stateKey = snapshot.state || 'normal';
+    root.className = `overlay-card state-${stateKey}${snapshot.isDead ? ' is-dead' : ''}${config?.overlay?.compactMode ? ' compact' : ''}`;
+
+    petNameEl.textContent = snapshot.petName || 'Питомец';
+    statePillEl.textContent = snapshot.isDead ? '💀 Погиб' : (snapshot.stateMeta?.label || stateKey);
+    harmonyEl.classList.toggle('hidden', !snapshot.harmony || snapshot.isDead);
+    deathsBadgeEl.classList.toggle('hidden', !(snapshot.deaths > 0));
+    petDeathsEl.textContent = snapshot.deaths ?? 0;
+    stateDetailEl.textContent = snapshot.stateDetail || '';
+    sleepZzzEl.classList.toggle('hidden', !snapshot.isSleeping || snapshot.isDead);
+
+    if (snapshot.isDead) {
+      const reviveCmd = config?.commands?.revive?.[0] || '!воскресить';
+      deathBannerEl.className = 'death-banner';
+      deathBannerEl.textContent = snapshot.reviveRemainingSec != null
+        ? `💀 Погиб! Возрождение через ${snapshot.reviveRemainingSec}с (или ${reviveCmd})`
+        : `💀 Питомец погиб! Спасти: ${reviveCmd}`;
+    } else if (snapshot.deathDangerRemainingSec != null) {
+      deathBannerEl.className = 'death-banner danger-pulse';
+      deathBannerEl.textContent = `⚠️ ОПАСНОСТЬ! Питомец погибнет через ${snapshot.deathDangerRemainingSec}с!`;
+    } else {
+      deathBannerEl.className = 'death-banner hidden';
+    }
+
+    // Слот изображения или заглушка
+    const asset = assets?.[stateKey];
+    if (asset && asset.url) {
+      if (spriteEl.getAttribute('src') !== asset.url) {
+        spriteEl.src = asset.url;
+      }
+      spriteEl.classList.remove('hidden');
+      placeholderEl.classList.add('hidden');
+    } else {
+      spriteEl.classList.add('hidden');
+      placeholderEl.classList.remove('hidden');
+      placeholderSvgEl.innerHTML = PLACEHOLDER_SVGS[stateKey] || PLACEHOLDER_SVGS.normal;
+      placeholderTagEl.textContent = `Слот: ${stateKey}.* (${snapshot.stateMeta?.label || stateKey})`;
+    }
+
+    // 4 потребности
+    for (const key of ['satiety', 'hydration', 'mood', 'energy']) {
+      const val = Math.round(snapshot.needs[key] ?? 0);
+      const valEl = document.getElementById(`val-${key}`);
+      const barEl = document.getElementById(`bar-${key}`);
+      if (valEl) valEl.textContent = `${val}%`;
+      if (barEl) {
+        barEl.style.width = `${val}%`;
+        barEl.style.backgroundColor = barColor(val);
+      }
+    }
+
+    // Команды и откаты
+    const showCmds = config?.overlay?.showCommands !== false;
+    const showCds = config?.overlay?.showCooldowns !== false;
+    commandsStripEl.classList.toggle('hidden', !showCmds);
+    if (showCmds) {
+      commandsStripEl.innerHTML = '';
+      for (const [actKey, meta] of Object.entries(actionMeta || {})) {
+        const cmdWord = config?.commands?.[actKey]?.[0] || `!${actKey}`;
+        const cd = snapshot.cooldowns?.[actKey]?.remainingSec || 0;
+        const chip = document.createElement('span');
+        chip.className = `cmd-chip${showCds && cd > 0 ? ' on-cd' : ''}`;
+        chip.textContent = showCds && cd > 0
+          ? `${meta.emoji} ${cmdWord} (${cd}с)`
+          : `${meta.emoji} ${cmdWord}`;
+        commandsStripEl.appendChild(chip);
+      }
+    }
+
+    // Мини-лента событий
+    const showFeed = config?.overlay?.showFeed !== false;
+    feedBoxEl.classList.toggle('hidden', !showFeed || !(snapshot.logs && snapshot.logs.length));
+    if (showFeed && snapshot.logs) {
+      feedBoxEl.innerHTML = '';
+      for (const item of snapshot.logs.slice(0, 3)) {
+        const row = document.createElement('div');
+        row.className = 'feed-item';
+        row.innerHTML = `<strong>${item.emoji || '✨'} ${item.title || ''}:</strong> ${item.message || ''}`;
+        feedBoxEl.appendChild(row);
+      }
+    }
+
+    // Показать бабл при новом событии
+    const newest = snapshot.logs && snapshot.logs[0];
+    if (newest && newest.id !== lastSeenLogId) {
+      if (lastSeenLogId !== null) {
+        showBubble(newest);
+      }
+      lastSeenLogId = newest.id;
+    }
+  }
+
+  // Плавный локальный тик обратного отсчёта кулдаунов и таймеров смерти/возрождения в UI
+  setInterval(() => {
+    if (!latestPayload || !latestPayload.snapshot) return;
+    const snap = latestPayload.snapshot;
+    const cds = snap.cooldowns;
+    let changed = false;
+    for (const key of Object.keys(cds || {})) {
+      if (cds[key].remainingSec > 0) {
+        cds[key].remainingSec -= 1;
+        changed = true;
+      }
+    }
+    if (!snap.paused && snap.deathDangerRemainingSec > 0) {
+      snap.deathDangerRemainingSec -= 1;
+      changed = true;
+    }
+    if (snap.isDead && snap.reviveRemainingSec > 0) {
+      snap.reviveRemainingSec -= 1;
+      changed = true;
+    }
+    if (changed) render(latestPayload);
+  }, 1000);
+
+  function connectSSE() {
+    const es = new EventSource('/events');
+    es.onmessage = (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        render(payload);
+      } catch {}
+    };
+    es.onerror = () => {
+      es.close();
+      setTimeout(connectSSE, 2500);
+    };
+  }
+
+  connectSSE();
+})();

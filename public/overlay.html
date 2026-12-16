@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twitch Tamagotchi — OBS Overlay</title>
+  <link rel="stylesheet" href="/public/overlay.css" />
+</head>
+<body>
+  <div id="overlay-root" class="overlay-card state-normal">
+    <!-- Всплывающий бабл реакции -->
+    <div id="speech-bubble" class="speech-bubble hidden">
+      <div class="bubble-header">
+        <span id="bubble-badge" class="bubble-badge">Событие</span>
+        <span id="bubble-title" class="bubble-title"></span>
+      </div>
+      <div id="bubble-text" class="bubble-text"></div>
+      <div id="bubble-deltas" class="bubble-deltas"></div>
+    </div>
+
+    <!-- Шапка питомца -->
+    <div class="card-header">
+      <div class="pet-identity">
+        <span id="pet-name" class="pet-name">Пиксель</span>
+        <span id="state-pill" class="state-pill">Обычный</span>
+      </div>
+      <div class="pet-economy">
+        <span id="harmony-badge" class="harmony-badge hidden" title="Все потребности ≥ 60%">✨ Гармония x1.25</span>
+        <span id="deaths-badge" class="death-pill hidden" title="Количество смертей">💀 <b id="pet-deaths">0</b></span>
+      </div>
+    </div>
+
+    <!-- Баннер угрозы или смерти -->
+    <div id="death-banner" class="death-banner hidden"></div>
+
+    <!-- Сцена спрайта / заглушки -->
+    <div id="pet-stage" class="pet-stage">
+      <img id="pet-sprite" class="pet-sprite hidden" alt="Tamagotchi state" />
+      <div id="pet-placeholder" class="pet-placeholder">
+        <div id="placeholder-svg" class="placeholder-svg"></div>
+        <div class="placeholder-slot-tag" id="placeholder-slot-tag">Слот: normal.*</div>
+      </div>
+      <div id="sleep-zzz" class="sleep-zzz hidden">Zzz</div>
+    </div>
+
+    <div id="state-detail" class="state-detail">Спокоен и следит за чатом</div>
+
+    <!-- 4 шкалы потребностей -->
+    <div class="needs-grid">
+      <div class="need-row" data-need="satiety">
+        <div class="need-label"><span>🍕 Сытость</span><span class="need-val" id="val-satiety">0%</span></div>
+        <div class="need-bar"><div class="need-fill" id="bar-satiety"></div></div>
+      </div>
+      <div class="need-row" data-need="hydration">
+        <div class="need-label"><span>💧 Вода</span><span class="need-val" id="val-hydration">0%</span></div>
+        <div class="need-bar"><div class="need-fill" id="bar-hydration"></div></div>
+      </div>
+      <div class="need-row" data-need="mood">
+        <div class="need-label"><span>💖 Настроение</span><span class="need-val" id="val-mood">0%</span></div>
+        <div class="need-bar"><div class="need-fill" id="bar-mood"></div></div>
+      </div>
+      <div class="need-row" data-need="energy">
+        <div class="need-label"><span>⚡ Энергия</span><span class="need-val" id="val-energy">0%</span></div>
+        <div class="need-bar"><div class="need-fill" id="bar-energy"></div></div>
+      </div>
+    </div>
+
+    <!-- Подсказки команд и откаты -->
+    <div id="commands-strip" class="commands-strip"></div>
+
+    <!-- Мини-лента событий -->
+    <div id="feed-box" class="feed-box"></div>
+  </div>
+
+  <script src="/public/overlay.js"></script>
+</body>
+</html>

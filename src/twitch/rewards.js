@@ -67,7 +67,7 @@ async function helix(auth, path, options = {}) {
 async function resolveAuth(config) {
   const token = cleanToken(config.twitch?.channelPoints?.oauthToken);
   if (!token) {
-    const err = new Error('Вставь User OAuth Token в поле баллов канала');
+    const err = new Error('Вставь User OAuth Token в поле баллов канала (кнопка «Войти через Twitch» на вкладке Twitch или twitchtokengenerator.com)');
     err.code = 'no_token';
     throw err;
   }

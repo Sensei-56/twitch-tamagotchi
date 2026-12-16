@@ -114,16 +114,30 @@
 - Для **чтения команд** токены не нужны — работает сразу (анонимный вход в IRC).
 - Чтобы бот **отвечал в чат** результатами рандома, укажи логин бота и OAuth-токен (префикс `oauth:` очищается автоматически).
 
+**Где взять OAuth-токен бота (scope `chat:read`, `chat:edit`):**
+- [twitchtokengenerator.com](https://twitchtokengenerator.com/) — выбрать **Custom Scope**, отметить `chat:read` и `chat:edit`, нажать **Generate Token!** (понадобится Client ID своего приложения). Быстрый вариант: [twitchtokengenerator.com/quick](https://twitchtokengenerator.com/quick).
+- Либо через своё приложение: [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) → создать приложение (OAuth Redirect URL `http://localhost`) → открыть ссылку
+  `https://id.twitch.tv/oauth2/authorize?client_id=ВАШ_CLIENT_ID&redirect_uri=http://localhost&response_type=token&scope=chat:read+chat:edit`
+  и скопировать `access_token` из адресной строки (после `#`).
+
 ### 2. Баллы канала (Channel Points)
 
 Поддерживаются два способа:
 
-- **Прямой Twitch EventSub WebSocket**: укажи `Client ID` и `User OAuth Token` со scope `channel:read:redemptions` и сопоставь названия наград с действиями.
-- **Локальный Webhook (Streamer.bot / SAMMI)**: отправляй `POST http://127.0.0.1:3030/api/webhook/redeem` с JSON:
+- **Прямой Twitch EventSub WebSocket**: укажи `Client ID` и `User OAuth Token` со scope `channel:read:redemptions` и `channel:manage:redemptions` и сопоставь названия наград с действиями.
+- **Локальный Webhook (Streamer.bot / SAMMI)** — токен не нужен: отправляй `POST http://127.0.0.1:3030/api/webhook/redeem` с JSON:
   ```json
   { "reward": "Покормить питомца", "user": "%user%" }
   ```
   Если задан `twitch.webhook.secret`, передавай его в теле (`secret`) или заголовке `X-Webhook-Secret`.
+
+**Где взять Client ID:** [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) → **Register Your Application** → OAuth Redirect URL `http://localhost`, Category `Chat Bot` → скопировать **Client ID**.
+
+**Где взять User OAuth Token (scope `channel:read:redemptions`, `channel:manage:redemptions`):**
+- Проще всего — кнопка **«🔑 Войти через Twitch»** в панели: после подтверждения кода токен с нужными правами сохранится сам.
+- Вручную: [twitchtokengenerator.com](https://twitchtokengenerator.com/) → **Custom Scope** → отметить `channel:read:redemptions` и `channel:manage:redemptions` → **Generate Token!** (с Client ID своего приложения).
+- Либо прямая ссылка авторизации (подставить свой Client ID, после подтверждения скопировать `access_token` из адресной строки):
+  `https://id.twitch.tv/oauth2/authorize?response_type=token&client_id=ВАШ_CLIENT_ID&redirect_uri=http://localhost&scope=channel:read:redemptions+channel:manage:redemptions`
 
 ### 3. Вход одной кнопкой и синхронизация наград
 

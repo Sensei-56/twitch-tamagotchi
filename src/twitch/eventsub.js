@@ -52,7 +52,7 @@ class TwitchEventSubClient {
         enabled: true,
         connected: false,
         subscribed: false,
-        lastError: 'Для Channel Points EventSub нужны Client ID и User OAuth Token (scope: channel:read:redemptions)'
+        lastError: 'Для Channel Points EventSub нужны Client ID (dev.twitch.tv/console/apps) и User OAuth Token (scope: channel:read:redemptions). Проще всего — кнопка «Войти через Twitch» на вкладке Twitch.'
       });
       return;
     }

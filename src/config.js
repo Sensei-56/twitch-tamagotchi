@@ -2,8 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DATA_DIR = path.join(ROOT_DIR, 'data');
-const ASSETS_STATES_DIR = path.join(ROOT_DIR, 'assets', 'states');
+// В Electron-приложении данные и спрайты можно вынести за пределы app.asar через переменные окружения
+const DATA_DIR = process.env.TAMAGOCHI_DATA_DIR
+  ? path.resolve(process.env.TAMAGOCHI_DATA_DIR)
+  : path.join(ROOT_DIR, 'data');
+const ASSETS_STATES_DIR = process.env.TAMAGOCHI_ASSETS_DIR
+  ? path.resolve(process.env.TAMAGOCHI_ASSETS_DIR)
+  : path.join(ROOT_DIR, 'assets', 'states');
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 const STATE_KEYS = ['happy', 'normal', 'bad', 'critical'];

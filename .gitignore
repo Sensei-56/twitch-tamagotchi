@@ -1,6 +1,10 @@
 # Зависимости
 node_modules/
 
+# Сборка Electron
+release/
+dist/
+
 # Локальные данные и секреты (токены Twitch, состояние питомца)
 data/config.json
 data/state.json

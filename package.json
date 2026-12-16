@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Интерактивный Twitch Тамагочи с 4 состояниями, экономикой потребностей, рандомом, случайными событиями, откатами, оверлеем для OBS и панелью управления",
   "license": "MIT",
+  "author": "Sensei-56",
   "keywords": [
     "twitch",
     "tamagotchi",
@@ -12,12 +13,65 @@
     "chat-bot",
     "nodejs"
   ],
-  "main": "src/server.js",
+  "main": "electron/main.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "start:app": "electron .",
+    "test": "node --test test/*.test.js",
+    "icons": "node scripts/generate-icons.js",
+    "dist": "npm run icons && electron-builder --win nsis",
+    "dist:portable": "npm run icons && electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.sensei56.twitch-tamagotchi",
+    "productName": "Twitch Tamagotchi",
+    "copyright": "Copyright © 2026 Sensei-56",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "public/**/*",
+      "assets/**/*",
+      "build/icon.ico",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "TwitchTamagotchi-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Twitch Tamagotchi",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "TwitchTamagotchi-Portable-${version}.${ext}"
+    }
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0"
   }
 }

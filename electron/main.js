@@ -1,0 +1,193 @@
+// Electron-обёртка Twitch Tamagotchi: окно с панелью, иконка в трее,
+// встроенный HTTP-сервер (нужен для OBS-оверлея по http://127.0.0.1:3030/overlay).
+const { app, BrowserWindow, Tray, Menu, nativeImage, clipboard, dialog, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const APP_TITLE = 'Twitch Tamagotchi';
+const isDev = !app.isPackaged;
+
+// В установленном приложении данные и спрайты храним в %APPDATA%, а не внутри app.asar
+const USER_DATA_DIR = path.join(app.getPath('appData'), 'TwitchTamagotchi');
+const DATA_DIR = path.join(USER_DATA_DIR, 'data');
+const ASSETS_DIR = path.join(USER_DATA_DIR, 'assets', 'states');
+process.env.TAMAGOCHI_DATA_DIR = DATA_DIR;
+process.env.TAMAGOCHI_ASSETS_DIR = ASSETS_DIR;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+fs.mkdirSync(ASSETS_DIR, { recursive: true });
+
+// При первом запуске копируем дефолтные спрайты из комплекта
+function copyBundledSpritesIfMissing() {
+  const bundled = path.join(__dirname, '..', 'assets', 'states');
+  if (!fs.existsSync(bundled)) return;
+  for (const name of fs.readdirSync(bundled)) {
+    const target = path.join(ASSETS_DIR, name);
+    if (!fs.existsSync(target)) {
+      try {
+        fs.copyFileSync(path.join(bundled, name), target);
+      } catch {}
+    }
+  }
+}
+copyBundledSpritesIfMissing();
+
+const { createApp } = require('../src/server');
+
+let mainWindow = null;
+let tray = null;
+let appServer = null;
+let serverUrl = 'http://127.0.0.1:3030';
+let isQuitting = false;
+
+// Один экземпляр приложения: второй запуск просто показывает окно
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showWindow());
+}
+
+function resolveIconPath() {
+  const candidates = [
+    path.join(__dirname, '..', 'build', 'icon.ico'),
+    path.join(__dirname, '..', 'build', 'icon.png')
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+function resolveTrayIcon() {
+  const candidates = [
+    path.join(__dirname, 'tray.png'),
+    path.join(__dirname, '..', 'electron', 'tray.png'),
+    path.join(__dirname, '..', 'build', 'icon.png')
+  ];
+  const file = candidates.find((p) => fs.existsSync(p));
+  if (!file) return nativeImage.createEmpty();
+  const img = nativeImage.createFromPath(file);
+  return img.resize({ width: 16, height: 16 });
+}
+
+function showWindow() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createWindow() {
+  const iconPath = resolveIconPath();
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1024,
+    minHeight: 680,
+    title: APP_TITLE,
+    icon: iconPath || undefined,
+    backgroundColor: '#0e1017',
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  mainWindow.setMenu(null);
+  mainWindow.loadURL(serverUrl);
+
+  // Сворачивание в трей вместо закрытия (OBS-оверлей продолжает работать)
+  mainWindow.on('close', (e) => {
+    if (!isQuitting && tray) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
+  // Внешние ссылки открываем в системном браузере
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url) && !url.startsWith(serverUrl)) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    return { action: 'allow' };
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function createTray() {
+  try {
+    tray = new Tray(resolveTrayIcon());
+    tray.setToolTip(APP_TITLE);
+    const menu = Menu.buildFromTemplate([
+      { label: 'Открыть панель управления', click: () => showWindow() },
+      { label: 'Открыть оверлей для OBS', click: () => shell.openExternal(`${serverUrl}/overlay`) },
+      { label: 'Копировать ссылку для OBS', click: () => clipboard.writeText(`${serverUrl}/overlay`) },
+      { type: 'separator' },
+      {
+        label: 'Выход',
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        }
+      }
+    ]);
+    tray.setContextMenu(menu);
+    tray.on('click', () => showWindow());
+    tray.on('double-click', () => showWindow());
+  } catch (err) {
+    console.error('[Electron] Не удалось создать иконку в трее:', err.message);
+  }
+}
+
+async function startServer() {
+  appServer = createApp();
+  const server = await appServer.start();
+  const addr = server.address();
+  const port = addr && typeof addr === 'object' ? addr.port : (appServer.getConfig().server.port || 3030);
+  serverUrl = `http://127.0.0.1:${port}`;
+  return serverUrl;
+}
+
+app.whenReady().then(async () => {
+  try {
+    await startServer();
+  } catch (err) {
+    dialog.showErrorBox(
+      'Twitch Tamagotchi',
+      `Не удалось запустить локальный сервер.\n\n${err.message}\n\nВозможно, порт 3030 уже занят другим экземпляром приложения.`
+    );
+    app.quit();
+    return;
+  }
+
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.sensei56.twitch-tamagotchi');
+  }
+
+  createWindow();
+  createTray();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else showWindow();
+  });
+});
+
+app.on('before-quit', async () => {
+  isQuitting = true;
+  if (appServer) {
+    try {
+      await appServer.stop();
+    } catch {}
+    appServer = null;
+  }
+});
+
+app.on('window-all-closed', () => {
+  // Приложение живёт в трее, пока пользователь не выберет «Выход»
+  if (process.platform !== 'darwin' && isQuitting) app.quit();
+});

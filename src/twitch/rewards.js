@@ -18,15 +18,20 @@ function normalizeTitle(title) {
 }
 
 function desiredRewards(config) {
-  const rewardMap = config.twitch?.channelPoints?.rewardMap || {};
+  const cp = config.twitch?.channelPoints || {};
+  const rewardMap = cp.rewardMap || {};
+  const rewardCosts = cp.rewardCosts || {};
   return Object.entries(rewardMap)
     .map(([title, action]) => {
       const name = String(title || '').trim();
       const preset = REWARD_PRESETS[action] || { cost: 100, prompt: name };
+      const rawCost = rewardCosts[name];
+      const parsedCost = rawCost === undefined || rawCost === null || rawCost === '' ? NaN : Number(rawCost);
+      const cost = Number.isFinite(parsedCost) ? Math.max(1, Math.round(parsedCost)) : preset.cost;
       return {
         title: name,
         action,
-        cost: preset.cost,
+        cost,
         prompt: preset.prompt
       };
     })
@@ -124,10 +129,13 @@ async function inspectRewards(config) {
   const items = desired.map((item) => {
     const onChannel = matchReward(allRewards, item.title);
     const manageable = matchReward(manageableRewards, item.title);
+    const channelCost = onChannel && onChannel.cost !== undefined ? Number(onChannel.cost) : null;
     return {
       title: item.title,
       action: item.action,
       cost: item.cost,
+      channelCost,
+      needsUpdate: Boolean(manageable?.id && channelCost !== null && channelCost !== item.cost),
       exists: Boolean(onChannel),
       manageable: Boolean(manageable?.id),
       id: manageable?.id || null
@@ -136,6 +144,7 @@ async function inspectRewards(config) {
 
   const present = items.filter((item) => item.exists).length;
   const deletable = items.filter((item) => item.manageable).length;
+  const updates = items.filter((item) => item.needsUpdate).length;
   let mode = 'add';
   let message = '';
 
@@ -145,6 +154,10 @@ async function inspectRewards(config) {
   } else if (!canManage) {
     mode = 'add';
     message = 'Токену не хватает права channel:manage:redemptions. Без него Twitch не даёт создавать и удалять награды. Добавь это право и вставь новый токен в поле ниже.';
+  } else if (present === items.length && deletable === items.length && updates > 0) {
+    mode = 'update';
+    const diff = items.filter((item) => item.needsUpdate).map((item) => `${item.title}: ${item.channelCost} → ${item.cost}`).join(', ');
+    message = `На канале ${present} из ${items.length}. Кнопка обновит цены: ${diff}. (Чтобы удалить награды, сначала сравняй цены или удали их вручную.)`;
   } else if (present === items.length && deletable === items.length) {
     mode = 'remove';
     message = `На канале ${present} из ${items.length}. Эта кнопка удалит их.`;
@@ -161,6 +174,9 @@ async function inspectRewards(config) {
     message = missing.length === items.length
       ? `Наград тамагочи на канале нет. Кнопка создаст: ${preview}.`
       : `На канале ${present} из ${items.length}. Кнопка создаст: ${preview}.`;
+    if (updates > 0) {
+      message += ` Цены изменятся у наград: ${updates}.`;
+    }
   }
 
   return {
@@ -215,7 +231,20 @@ async function syncRewards(config, { saveConfig }) {
     const presets = desiredRewards(config);
     for (const item of snapshot.items) {
       if (item.exists) {
-        results.push({ title: item.title, ok: true, skipped: true });
+        if (item.manageable && item.id && item.needsUpdate) {
+          try {
+            const query = new URLSearchParams({ broadcaster_id: auth.userId, id: item.id });
+            await helix(auth, `/channel_points/custom_rewards?${query.toString()}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ cost: item.cost })
+            });
+            results.push({ title: item.title, ok: true, updated: true });
+          } catch (err) {
+            results.push({ title: item.title, ok: false, message: err.message });
+          }
+        } else {
+          results.push({ title: item.title, ok: true, skipped: true });
+        }
         continue;
       }
       const preset = presets.find((entry) => entry.title === item.title);
@@ -250,16 +279,21 @@ async function syncRewards(config, { saveConfig }) {
   }
 
   const failed = results.filter((item) => !item.ok);
-  const changed = results.filter((item) => item.ok && !item.skipped);
-  const action = snapshot.mode === 'remove' ? 'remove' : 'add';
+  const updated = results.filter((item) => item.ok && item.updated);
+  const changed = results.filter((item) => item.ok && !item.skipped && !item.updated);
+  const action = snapshot.mode === 'remove' ? 'remove' : snapshot.mode === 'update' ? 'update' : 'add';
   let message;
-  if (failed.length && !changed.length) {
+  if (failed.length && !changed.length && !updated.length) {
     message = failed.map((item) => `${item.title}: ${item.message}`).join('; ');
   } else if (action === 'remove') {
     message = `Удалено наград: ${changed.length}.`;
     if (failed.length) message += ` Не удалось: ${failed.map((item) => item.title).join(', ')}.`;
+  } else if (action === 'update') {
+    message = `Обновлено цен: ${updated.length}.`;
+    if (failed.length) message += ` Не удалось: ${failed.map((item) => item.title).join(', ')}.`;
   } else {
     message = `Добавлено наград: ${changed.length}.`;
+    if (updated.length) message += ` Обновлено цен: ${updated.length}.`;
     const skipped = results.filter((item) => item.skipped).length;
     if (skipped) message += ` Уже были на канале: ${skipped}.`;
     if (failed.length) message += ` Не удалось: ${failed.map((item) => item.title).join(', ')}.`;

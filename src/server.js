@@ -489,6 +489,15 @@ function createApp() {
         if (body.rewardMap && typeof body.rewardMap === 'object' && !Array.isArray(body.rewardMap) && Object.keys(body.rewardMap).length) {
           config.twitch.channelPoints.rewardMap = body.rewardMap;
         }
+        if (body.rewardCosts && typeof body.rewardCosts === 'object' && !Array.isArray(body.rewardCosts)) {
+          const cleaned = {};
+          for (const [title, cost] of Object.entries(body.rewardCosts)) {
+            const name = String(title || '').trim();
+            const n = Number(cost);
+            if (name && Number.isFinite(n) && n > 0) cleaned[name] = Math.min(1000000, Math.round(n));
+          }
+          config.twitch.channelPoints.rewardCosts = cleaned;
+        }
         if (typeof body.oauthToken === 'string' && body.oauthToken.trim()) {
           config.twitch.channelPoints.oauthToken = body.oauthToken.trim();
         }

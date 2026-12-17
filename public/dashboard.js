@@ -470,7 +470,10 @@
     const rMapGrid = document.getElementById('reward-map-grid');
     rMapGrid.innerHTML = '';
     const rewardMap = cfg.twitch?.channelPoints?.rewardMap || {};
+    const rewardCosts = cfg.twitch?.channelPoints?.rewardCosts || {};
+    const defaultCostByAction = { feed: 100, drink: 100, play: 150, sleep: 200, pet: 50, revive: 500 };
     for (const [rewardTitle, actionKey] of Object.entries(rewardMap)) {
+      const costVal = rewardCosts[rewardTitle] ?? defaultCostByAction[actionKey] ?? 100;
       const row = document.createElement('div');
       row.className = 'reward-map-row';
       row.innerHTML = `
@@ -483,6 +486,7 @@
           <option value="pet" ${actionKey === 'pet' ? 'selected' : ''}>💖 Погладить</option>
           <option value="revive" ${actionKey === 'revive' ? 'selected' : ''}>✨ Воскресить</option>
         </select>
+        <input type="number" class="rm-cost" min="1" max="1000000" step="1" value="${costVal}" title="Цена награды в баллах канала" placeholder="Цена" />
       `;
       rMapGrid.appendChild(row);
     }
@@ -583,6 +587,17 @@
     return rewardMap;
   }
 
+  function collectRewardCosts() {
+    const rewardCosts = {};
+    document.querySelectorAll('.reward-map-row').forEach((row) => {
+      const title = row.querySelector('.rm-title').value.trim();
+      const costEl = row.querySelector('.rm-cost');
+      const cost = Math.round(Number(costEl?.value));
+      if (title && Number.isFinite(cost) && cost > 0) rewardCosts[title] = Math.min(1000000, cost);
+    });
+    return rewardCosts;
+  }
+
   function applyRewardButton(data) {
     const btn = document.getElementById('btn-rewards-toggle');
     const status = document.getElementById('rewards-toggle-status');
@@ -592,6 +607,9 @@
     if (mode === 'remove') {
       btn.textContent = 'Удалить награды с канала';
       btn.classList.add('btn-danger');
+    } else if (mode === 'update') {
+      btn.textContent = 'Обновить цены наград';
+      btn.classList.add('btn-accent');
     } else if (mode === 'blocked') {
       btn.textContent = 'Награды уже на канале';
       btn.classList.add('btn-secondary');
@@ -700,7 +718,8 @@
     const res = await postJson('/api/twitch/rewards', {
       clientId: document.getElementById('cfg-es-client').value.trim(),
       oauthToken: document.getElementById('cfg-es-token').value.trim(),
-      rewardMap: collectRewardMap()
+      rewardMap: collectRewardMap(),
+      rewardCosts: collectRewardCosts()
     });
     box.textContent = res.message || (res.ok ? 'Готово' : 'Не получилось');
     box.className = res.ok ? 'feedback' : 'feedback err';
@@ -711,6 +730,7 @@
 
   document.getElementById('btn-save-twitch').addEventListener('click', async () => {
     const rewardMap = collectRewardMap();
+    const rewardCosts = collectRewardCosts();
 
     await postJson('/api/config', {
       twitch: {
@@ -725,7 +745,8 @@
           enabled: document.getElementById('cfg-es-enabled').checked,
           clientId: document.getElementById('cfg-es-client').value.trim(),
           oauthToken: document.getElementById('cfg-es-token').value.trim(),
-          rewardMap
+          rewardMap,
+          rewardCosts
         },
         webhook: {
           secret: document.getElementById('cfg-webhook-secret').value.trim()

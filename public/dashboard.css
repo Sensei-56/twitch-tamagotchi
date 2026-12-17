@@ -566,8 +566,18 @@ select {
 
 .reward-map-row {
   display: grid;
-  grid-template-columns: 1fr 180px;
+  grid-template-columns: 1fr 170px 96px;
   gap: 8px;
+}
+
+.reward-map-row .rm-cost {
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .reward-map-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .reward-sync {

@@ -143,22 +143,41 @@ function createTray() {
   }
 }
 
+const MAX_PORT_ATTEMPTS = 20;
+
 async function startServer() {
   appServer = createApp();
-  const server = await appServer.start();
-  const addr = server.address();
-  const port = addr && typeof addr === 'object' ? addr.port : (appServer.getConfig().server.port || 3030);
-  serverUrl = `http://127.0.0.1:${port}`;
-  return serverUrl;
+  const preferredPort = Number(appServer.getConfig().server?.port) || 3030;
+
+  // Если порт занят (например, запущен dev-сервер node src/server.js), берём следующий свободный
+  let lastErr = null;
+  for (let i = 0; i <= MAX_PORT_ATTEMPTS; i++) {
+    const port = preferredPort + i;
+    try {
+      const server = await appServer.start(port);
+      const addr = server.address();
+      const actualPort = addr && typeof addr === 'object' ? addr.port : port;
+      serverUrl = `http://127.0.0.1:${actualPort}`;
+      if (actualPort !== preferredPort) {
+        console.warn(`[Electron] Порт ${preferredPort} занят, приложение запущено на порту ${actualPort}`);
+      }
+      return { url: serverUrl, port: actualPort, preferredPort, fallback: actualPort !== preferredPort };
+    } catch (err) {
+      lastErr = err;
+      if (err.code !== 'EADDRINUSE') break;
+    }
+  }
+  throw lastErr || new Error('Не удалось найти свободный порт');
 }
 
 app.whenReady().then(async () => {
+  let serverInfo = null;
   try {
-    await startServer();
+    serverInfo = await startServer();
   } catch (err) {
     dialog.showErrorBox(
       'Twitch Tamagotchi',
-      `Не удалось запустить локальный сервер.\n\n${err.message}\n\nВозможно, порт 3030 уже занят другим экземпляром приложения.`
+      `Не удалось запустить локальный сервер.\n\n${err.message}`
     );
     app.quit();
     return;
@@ -170,6 +189,16 @@ app.whenReady().then(async () => {
 
   createWindow();
   createTray();
+
+  if (serverInfo?.fallback) {
+    dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: APP_TITLE,
+      message: `Порт ${serverInfo.preferredPort} занят — приложение запущено на порту ${serverInfo.port}`,
+      detail: `Ссылка для OBS Browser Source: ${serverUrl}/overlay\n(её можно скопировать из меню иконки в трее)`,
+      buttons: ['Понятно']
+    }).catch(() => {});
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

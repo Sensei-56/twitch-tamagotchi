@@ -617,8 +617,26 @@ function createApp() {
     chatClient.start();
     eventSubClient.start();
 
-    return new Promise((resolve) => {
-      server.listen(port, host, () => {
+    return new Promise((resolve, reject) => {
+      const onError = (err) => {
+        server.removeListener('listening', onListening);
+        if (tickTimer) {
+          clearInterval(tickTimer);
+          tickTimer = null;
+        }
+        chatClient.stop();
+        eventSubClient.stop();
+        const wrapped = new Error(
+          err.code === 'EADDRINUSE'
+            ? `Порт ${port} уже занят другим процессом. Закрой его или укажи другой порт в server.port.`
+            : err.message
+        );
+        wrapped.code = err.code;
+        wrapped.port = port;
+        reject(wrapped);
+      };
+      const onListening = () => {
+        server.removeListener('error', onError);
         console.log(`\n========================================`);
         console.log(`🐾 Twitch Tamagotchi запущен!`);
         console.log(`🎛️  Панель управления и тестов: http://${host}:${port}/`);
@@ -628,7 +646,10 @@ function createApp() {
           exec(`start "" "http://${host}:${port}/"`);
         }
         resolve(server);
-      });
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(port, host);
     });
   }
 

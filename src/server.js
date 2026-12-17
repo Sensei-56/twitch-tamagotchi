@@ -17,6 +17,7 @@ const { TwitchChatClient } = require('./twitch/irc');
 const { TwitchEventSubClient } = require('./twitch/eventsub');
 const { inspectRewards, syncRewards, cleanToken } = require('./twitch/rewards');
 const { startDeviceFlow, pollDeviceToken, REWARDS_SCOPES } = require('./twitch/oauth');
+const { readPackageInfo, checkForUpdates, downloadUpdate } = require('./updater');
 
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 
@@ -87,10 +88,12 @@ function serveStaticFile(res, baseDir, relPath) {
   fs.createReadStream(fullPath).pipe(res);
 }
 
-function createApp() {
+function createApp(options = {}) {
   let config = loadConfig();
   const getConfig = () => config;
   const sseClients = new Set();
+  const onInstallUpdate = typeof options.onInstallUpdate === 'function' ? options.onInstallUpdate : null;
+  const pkgInfo = readPackageInfo();
 
   const engine = new TamagotchiEngine({ getConfig });
 
@@ -111,6 +114,11 @@ function createApp() {
       },
       actionMeta: ACTION_META,
       stateMeta: STATE_META,
+      app: {
+        version: pkgInfo.version,
+        isElectron: Boolean(process.versions.electron),
+        platform: process.platform
+      },
       randomEventsCatalog: RANDOM_AMBIENT_EVENTS.map((e) => ({
         id: e.id,
         rarity: e.rarity,
@@ -216,6 +224,56 @@ function createApp() {
     // API: текущее состояние
     if (req.method === 'GET' && pathname === '/api/state') {
       sendJson(res, 200, buildPayload('api_state'));
+      return;
+    }
+
+    // API: информация о версии и проверка обновлений с GitHub Releases
+    if (req.method === 'GET' && pathname === '/api/update/check') {
+      try {
+        const info = await checkForUpdates();
+        sendJson(res, 200, info);
+      } catch (err) {
+        sendJson(res, 200, { ok: false, error: err.message, currentVersion: pkgInfo.version, updateAvailable: false });
+      }
+      return;
+    }
+
+    // API: скачать установщик обновления и (в Electron) запустить его
+    if (req.method === 'POST' && pathname === '/api/update/download') {
+      try {
+        const body = await readJsonBody(req);
+        let assetUrl = String(body.assetUrl || '').trim();
+        let assetName = String(body.assetName || '').trim();
+        if (!assetUrl) {
+          const info = await checkForUpdates();
+          if (!info.ok || !info.updateAvailable || !info.asset) {
+            sendJson(res, 200, { ok: false, message: info.message || info.error || 'Обновление не требуется или не найдено' });
+            return;
+          }
+          assetUrl = info.asset.url;
+          assetName = info.asset.name;
+        }
+        const file = await downloadUpdate(assetUrl, assetName);
+        let launched = false;
+        if (onInstallUpdate) {
+          try {
+            launched = Boolean(await onInstallUpdate(file.path));
+          } catch (err) {
+            sendJson(res, 200, { ok: true, file, launched: false, message: `Обновление скачано: ${file.path}. Не удалось запустить установщик: ${err.message}` });
+            return;
+          }
+        }
+        sendJson(res, 200, {
+          ok: true,
+          file,
+          launched,
+          message: launched
+            ? `Установщик ${file.name} скачан и запущен. Приложение закроется для установки.`
+            : `Установщик ${file.name} скачан: ${file.path}. Запусти его вручную.`
+        });
+      } catch (err) {
+        sendJson(res, 200, { ok: false, message: err.message });
+      }
       return;
     }
 

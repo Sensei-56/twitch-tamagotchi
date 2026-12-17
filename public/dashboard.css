@@ -553,6 +553,59 @@ select {
   background: var(--panel-2);
 }
 
+.update-notes {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow-y: auto;
+  color: var(--text);
+}
+.update-notes.hidden { display: none; }
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.faq-item {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.faq-item summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.faq-item p {
+  margin: 8px 0 0;
+  color: #cfd6ea;
+}
+
+.faq-item a {
+  color: #c4b5fd;
+}
+
+.faq-item code {
+  background: rgba(145, 71, 255, 0.16);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
 @media (max-width: 640px) {
   .event-weight-row {
     grid-template-columns: 1fr;

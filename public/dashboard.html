@@ -101,6 +101,7 @@
         <button class="tab-btn" data-tab="sprites">🖼️ Слоты (4 состояния)</button>
         <button class="tab-btn" data-tab="twitch">📡 Twitch (Чат + Баллы)</button>
         <button class="tab-btn" data-tab="balance">⚙️ Экономика и Откаты</button>
+        <button class="tab-btn" data-tab="faq">❓ FAQ и обновления</button>
       </nav>
 
       <!-- Вкладка 1: Симулятор без стрима -->
@@ -402,6 +403,77 @@
 
           <div class="form-actions">
             <button id="btn-save-balance" class="btn btn-primary">Сохранить настройки экономики</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Вкладка 5: FAQ и обновления -->
+      <div id="tab-faq" class="tab-pane">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Версия приложения и обновления</h2>
+            <span id="faq-version-pill" class="pill">v—</span>
+          </div>
+          <div class="diag-stats">
+            <div class="diag-stat">
+              <span class="muted">Текущая версия</span>
+              <b id="faq-current-version">—</b>
+            </div>
+            <div class="diag-stat">
+              <span class="muted">Последняя версия на GitHub</span>
+              <b id="faq-latest-version">—</b>
+            </div>
+            <div class="diag-stat">
+              <span class="muted">Режим</span>
+              <b id="faq-mode">—</b>
+            </div>
+          </div>
+          <div class="reward-sync">
+            <button id="btn-update-check" type="button" class="btn btn-accent">🔄 Проверить обновления</button>
+            <button id="btn-update-install" type="button" class="btn btn-primary hidden">⬇️ Скачать и установить обновление</button>
+            <a id="faq-release-link" class="btn btn-secondary" href="https://github.com/Sensei-56/twitch-tamagotchi/releases" target="_blank" rel="noopener">Открыть релизы на GitHub ↗</a>
+          </div>
+          <div id="update-result" class="feedback hidden"></div>
+          <pre id="update-notes" class="update-notes hidden"></pre>
+          <p class="help-text">
+            Проверка идёт по публичным релизам <a href="https://github.com/Sensei-56/twitch-tamagotchi/releases" target="_blank" rel="noopener">github.com/Sensei-56/twitch-tamagotchi/releases</a>.
+            В настольном приложении кнопка скачивает установщик и запускает его (приложение закроется и обновится). В веб-версии установщик скачается в папку <code>updates</code> рядом с проектом — запусти его вручную.
+          </p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Частые вопросы</h2></div>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>Где задать цены наград в баллах канала?</summary>
+              <p>Вкладка «📡 Twitch (Чат + Баллы)» → блок «Сопоставление названий наград, действий и цен в баллах». Справа от названия и действия у каждой награды есть поле цены. После изменения нажми «Сохранить и переподключить Twitch», затем «Добавить награды на канал» (если награды уже есть — кнопка станет «Обновить цены наград»).</p>
+              <p class="muted">Если поля цены нет — у вас версия старше 1.0.1. Нажмите «Проверить обновления» выше и установите новую версию.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Почему приложение запустилось на другом порту (3031)?</summary>
+              <p>Порт 3030 был занят другим процессом (например, запущен <code>node src/server.js</code> или старая копия приложения). Приложение автоматически берёт следующий свободный порт и показывает актуальную ссылку для OBS. Полностью закрыть приложение можно через «Выход» в меню иконки в трее.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Где взять Twitch Client ID и токены?</summary>
+              <p>Client ID: <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> → Register Your Application.<br />
+              Токен с правами на награды проще всего получить кнопкой «🔑 Войти через Twitch» на вкладке Twitch. Вручную — <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener">twitchtokengenerator.com</a> (Custom Scope: <code>channel:read:redemptions</code>, <code>channel:manage:redemptions</code>).</p>
+            </details>
+            <details class="faq-item">
+              <summary>Как добавить оверлей в OBS?</summary>
+              <p>Добавь в OBS источник «Браузер» (Browser Source) со ссылкой <code id="faq-obs-url">http://127.0.0.1:3030/overlay</code>, размер примерно 370×520. Ссылку можно скопировать кнопкой «Копировать для OBS» вверху панели.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Где хранятся настройки и состояние питомца?</summary>
+              <p>В настольном приложении — в <code>%APPDATA%\TwitchTamagotchi\data</code> (и спрайты в <code>%APPDATA%\TwitchTamagotchi\assets\states</code>). В веб-версии — в папке <code>data</code> рядом с проектом. Токены Twitch хранятся только локально и в git не попадают.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Почему Windows пишет «Неизвестный издатель» при установке?</summary>
+              <p>Установщик не подписан платным сертификатом кода. Нажми «Подробнее» → «Выполнить в любом случае». Скачивай установщик только со страницы релизов проекта на GitHub.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Случайные события не происходят — что проверить?</summary>
+              <p>Вкладка «⚙️ Экономика и Откаты» → «🎲 Настройка случайных событий»: включён ли чекбокс, не нулевой ли шанс, не стоят ли веса всех событий в 0, и не спит ли питомец (по умолчанию во сне события не идут).</p>
+            </details>
           </div>
         </div>
       </div>

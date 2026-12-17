@@ -31,6 +31,9 @@
       if (btn.dataset.tab === 'twitch') {
         refreshRewardButton();
       }
+      if (btn.dataset.tab === 'faq') {
+        renderAppVersion();
+      }
     });
   });
 
@@ -961,6 +964,7 @@
     renderLogsAndLeaders(snapshot);
     renderSlots(assets);
     populateConfigForms(data);
+    renderAppVersion();
   }
 
   // Плавный локальный тик кулдаунов на кнопках симулятора
@@ -992,4 +996,126 @@
   }
 
   connectSSE();
+
+  // ===== FAQ и обновления =====
+  let lastUpdateInfo = null;
+  let updateBusy = false;
+  let lastAppVersionShown = '';
+
+  function renderAppVersion() {
+    const app = appData?.app || {};
+    const ver = app.version || '—';
+    const curEl = document.getElementById('faq-current-version');
+    const pillEl = document.getElementById('faq-version-pill');
+    const modeEl = document.getElementById('faq-mode');
+    if (curEl) curEl.textContent = ver === '—' ? '—' : `v${ver}`;
+    if (pillEl) pillEl.textContent = ver === '—' ? 'v—' : `v${ver}`;
+    if (modeEl) {
+      modeEl.textContent = app.isElectron
+        ? 'Настольное приложение (Electron)'
+        : 'Веб-версия в браузере';
+    }
+    const obsFaq = document.getElementById('faq-obs-url');
+    if (obsFaq) obsFaq.textContent = `${window.location.origin}/overlay`;
+    if (ver !== lastAppVersionShown) {
+      lastAppVersionShown = ver;
+      setTimeout(() => checkUpdates(false), 300);
+    }
+  }
+
+  function setUpdateBox(text, isErr = false) {
+    const box = document.getElementById('update-result');
+    if (!box) return;
+    box.textContent = text;
+    box.className = `feedback${isErr ? ' err' : ''}`;
+    box.classList.remove('hidden');
+  }
+
+  function applyUpdateInfo(info) {
+    lastUpdateInfo = info;
+    const latestEl = document.getElementById('faq-latest-version');
+    const btnInstall = document.getElementById('btn-update-install');
+    const notesEl = document.getElementById('update-notes');
+    if (latestEl) latestEl.textContent = info?.latestVersion ? `v${info.latestVersion}` : '—';
+    if (btnInstall) {
+      btnInstall.classList.toggle('hidden', !(info?.ok && info?.updateAvailable));
+      if (info?.asset?.name) btnInstall.textContent = `⬇️ Скачать и установить v${info.latestVersion}`;
+    }
+    if (notesEl) {
+      if (info?.ok && info?.updateAvailable && info.releaseNotes) {
+        notesEl.textContent = info.releaseNotes.trim();
+        notesEl.classList.remove('hidden');
+      } else {
+        notesEl.classList.add('hidden');
+        notesEl.textContent = '';
+      }
+    }
+  }
+
+  async function checkUpdates(manual = true) {
+    if (updateBusy) return;
+    updateBusy = true;
+    const btn = document.getElementById('btn-update-check');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Проверяю...';
+    }
+    try {
+      const res = await (await fetch('/api/update/check')).json();
+      applyUpdateInfo(res);
+      if (!res.ok) {
+        setUpdateBox(`⚠️ ${res.error || 'Не удалось проверить обновления'}`, true);
+      } else if (res.updateAvailable) {
+        setUpdateBox(`✨ ${res.message} Нажмите «Скачать и установить v${res.latestVersion}».`);
+      } else if (manual) {
+        setUpdateBox(`✅ ${res.message}`);
+      }
+    } catch (err) {
+      setUpdateBox(`⚠️ Не удалось проверить обновления: ${err.message}`, true);
+    } finally {
+      updateBusy = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🔄 Проверить обновления';
+      }
+    }
+  }
+
+  document.getElementById('btn-update-check')?.addEventListener('click', () => checkUpdates(true));
+
+  document.getElementById('btn-update-install')?.addEventListener('click', async () => {
+    if (updateBusy) return;
+    if (!lastUpdateInfo?.ok || !lastUpdateInfo?.updateAvailable) {
+      setUpdateBox('Сначала проверьте обновления.', true);
+      return;
+    }
+    updateBusy = true;
+    const btn = document.getElementById('btn-update-install');
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Скачиваю установщик...';
+    setUpdateBox(`⬇️ Скачиваю установщик ${lastUpdateInfo.asset?.name || ''} (может занять пару минут)...`);
+    try {
+      const res = await postJson('/api/update/download', {
+        assetUrl: lastUpdateInfo.asset?.url || '',
+        assetName: lastUpdateInfo.asset?.name || ''
+      });
+      if (res.ok) {
+        setUpdateBox(`✅ ${res.message || 'Готово'}`);
+      } else {
+        setUpdateBox(`⚠️ ${res.message || 'Не удалось скачать обновление'}`, true);
+      }
+    } catch (err) {
+      setUpdateBox(`⚠️ Не удалось скачать обновление: ${err.message}`, true);
+    } finally {
+      updateBusy = false;
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  });
+
+  // Показать версию сразу, как только придут данные
+  setTimeout(() => {
+    if (appData) renderAppVersion();
+  }, 800);
 })();

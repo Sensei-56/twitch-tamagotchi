@@ -1,8 +1,9 @@
 // Electron-обёртка Twitch Tamagotchi: окно с панелью, иконка в трее,
 // встроенный HTTP-сервер (нужен для OBS-оверлея по http://127.0.0.1:3030/overlay).
-const { app, BrowserWindow, Tray, Menu, nativeImage, clipboard, dialog, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, clipboard, dialog, shell, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { spawn } = require('node:child_process');
 
 const APP_TITLE = 'Twitch Tamagotchi';
 const isDev = !app.isPackaged;
@@ -146,7 +147,7 @@ function createTray() {
 const MAX_PORT_ATTEMPTS = 20;
 
 async function startServer() {
-  appServer = createApp();
+  appServer = createApp({ onInstallUpdate: launchInstaller });
   const preferredPort = Number(appServer.getConfig().server?.port) || 3030;
 
   // Если порт занят (например, запущен dev-сервер node src/server.js), берём следующий свободный
@@ -168,6 +169,18 @@ async function startServer() {
     }
   }
   throw lastErr || new Error('Не удалось найти свободный порт');
+}
+
+// Запуск скачанного установщика обновления (приложение закроется, установщик продолжит работу)
+function launchInstaller(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) throw new Error('Файл установщика не найден');
+  const child = spawn(filePath, [], { detached: true, stdio: 'ignore' });
+  child.unref();
+  setTimeout(() => {
+    isQuitting = true;
+    app.quit();
+  }, 600);
+  return true;
 }
 
 app.whenReady().then(async () => {

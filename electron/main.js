@@ -38,6 +38,8 @@ const { createApp } = require('../src/server');
 
 let mainWindow = null;
 let splashWindow = null;
+let splashShownAt = 0;
+const SPLASH_MIN_MS = 1800;
 let tray = null;
 let appServer = null;
 let serverUrl = 'http://127.0.0.1:3030';
@@ -80,6 +82,7 @@ function showWindow() {
 
 function createSplash() {
   try {
+    splashShownAt = Date.now();
     let version = '';
     try {
       version = require('../package.json').version || '';
@@ -122,6 +125,14 @@ function closeSplash() {
   splashWindow = null;
 }
 
+// Закрыть заставку не раньше, чем она была видна SPLASH_MIN_MS
+function closeSplashAfterMinDelay() {
+  if (!splashWindow || splashWindow.isDestroyed()) return;
+  const elapsed = Date.now() - splashShownAt;
+  const wait = Math.max(0, SPLASH_MIN_MS - elapsed);
+  setTimeout(() => closeSplash(), wait);
+}
+
 function createWindow() {
   const iconPath = resolveIconPath();
   mainWindow = new BrowserWindow({
@@ -146,10 +157,14 @@ function createWindow() {
 
   // Показываем главное окно, когда страница загрузилась, и закрываем заставку
   mainWindow.once('ready-to-show', () => {
-    closeSplash();
-    if (!mainWindow) return;
-    mainWindow.show();
-    mainWindow.focus();
+    closeSplashAfterMinDelay();
+    const reveal = () => {
+      if (!mainWindow) return;
+      mainWindow.show();
+      mainWindow.focus();
+    };
+    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - splashShownAt));
+    setTimeout(reveal, wait);
   });
 
   // Сворачивание в трей вместо закрытия (OBS-оверлей продолжает работать)

@@ -1,10 +1,11 @@
 const { ACTION_META } = require('../engine');
 
 class TwitchEventSubClient {
-  constructor({ getConfig, engine, onStatusChange }) {
+  constructor({ getConfig, engine, onStatusChange, onRedeemResult }) {
     this.getConfig = getConfig;
     this.engine = engine;
     this.onStatusChange = onStatusChange || (() => {});
+    this.onRedeemResult = onRedeemResult || (() => {});
     this.ws = null;
     this.reconnectTimer = null;
     this.manualStop = false;
@@ -237,7 +238,13 @@ class TwitchEventSubClient {
     if (explicitAction && this._isValidAction(explicitAction)) {
       return explicitAction;
     }
-    const rewardMap = this.getConfig().twitch.channelPoints.rewardMap || {};
+    const cp = this.getConfig().twitch.channelPoints || {};
+    const rewardMap = { ...(cp.rewardMap || {}) };
+    for (const custom of Array.isArray(cp.customRewards) ? cp.customRewards : []) {
+      const title = String(custom?.title || '').trim();
+      const action = String(custom?.action || '').trim();
+      if (title && action && !rewardMap[title]) rewardMap[title] = action;
+    }
     const normalized = String(rewardTitle || '').trim().toLowerCase();
     if (!normalized) return null;
 
@@ -260,13 +267,17 @@ class TwitchEventSubClient {
   handleRedemption({ rewardTitle, user, action }) {
     const resolvedAction = this.resolveRewardAction(rewardTitle, action);
     if (!resolvedAction) {
-      return { ok: false, error: 'unmapped_reward', message: `Награда «${rewardTitle}» не привязана ни к одному действию` };
+      const res = { ok: false, error: 'unmapped_reward', message: `Награда «${rewardTitle}» не привязана ни к одному действию` };
+      try { this.onRedeemResult({ rewardTitle, user, action: resolvedAction, result: res }); } catch {}
+      return res;
     }
-    return this.engine.performAction({
+    const res = this.engine.performAction({
       action: resolvedAction,
       user: user || 'Зритель',
       source: 'channel_points'
     });
+    try { this.onRedeemResult({ rewardTitle, user: user || 'Зритель', action: resolvedAction, result: res }); } catch {}
+    return res;
   }
 }
 

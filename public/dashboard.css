@@ -728,6 +728,60 @@ select {
   gap: 8px;
 }
 
+.reward-map-row[data-custom-reward] {
+  grid-template-columns: 1fr 150px 90px 40px;
+}
+
+.reward-map-row .btn-danger {
+  padding: 6px 8px;
+}
+
+.event-weight-row.event-custom-row {
+  grid-template-columns: 1fr 110px 84px;
+  align-items: start;
+}
+
+.event-custom-row .ew-info {
+  gap: 6px;
+}
+
+.event-custom-row .ev-title,
+.event-custom-row .ev-text {
+  width: 100%;
+}
+
+.event-custom-row .ev-deltas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.event-custom-row .ev-deltas label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.event-custom-row .ev-deltas input {
+  width: 56px;
+  padding: 4px 6px;
+  text-align: center;
+}
+
+.event-custom-row .ev-deltas select {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.event-custom-row .ew-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .reward-map-row .rm-cost {
   text-align: center;
 }

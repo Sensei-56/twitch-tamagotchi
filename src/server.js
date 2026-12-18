@@ -150,7 +150,17 @@ function createApp(options = {}) {
   eventSubClient = new TwitchEventSubClient({
     getConfig,
     engine,
-    onStatusChange: () => broadcast('twitch_status')
+    onStatusChange: () => broadcast('twitch_status'),
+    onRedeemResult: ({ rewardTitle, user, result }) => {
+      try {
+        if (!result) return;
+        if (result.ok && result.result) {
+          chatClient.replyInChannel(`${result.result.emoji || '🎁'} ${result.result.message}`);
+        } else if (result.error === 'cooldown' || result.error === 'pet_dead') {
+          chatClient.replyInChannel(`🎁 ${user}: ${result.message}`);
+        }
+      } catch {}
+    }
   });
 
   engine.onChange(({ type, payload }) => {
@@ -405,6 +415,44 @@ function createApp(options = {}) {
     if (req.method === 'POST' && pathname === '/api/config') {
       try {
         const body = await readJsonBody(req);
+        // Нормализация пользовательских случайных событий и наград
+        if (body.pet?.randomEvents && Array.isArray(body.pet.randomEvents.custom)) {
+          const cleaned = [];
+          const seenIds = new Set();
+          for (const ev of body.pet.randomEvents.custom) {
+            if (!ev || typeof ev !== 'object') continue;
+            let id = String(ev.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+            if (!id || !id.startsWith('custom_')) id = `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            while (seenIds.has(id)) id = `${id}_${Math.random().toString(36).slice(2, 4)}`;
+            const title = String(ev.title || '').trim().slice(0, 80);
+            const text = String(ev.text || '').trim().slice(0, 300);
+            if (!title || !text) continue;
+            const rarity = ['common', 'crit', 'quirky', 'fail'].includes(ev.rarity) ? ev.rarity : 'common';
+            const deltas = {};
+            for (const k of ['satiety', 'hydration', 'mood', 'energy']) {
+              const v = Number(ev.deltas?.[k]);
+              deltas[k] = Number.isFinite(v) ? Math.max(-100, Math.min(100, Math.round(v))) : 0;
+            }
+            seenIds.add(id);
+            cleaned.push({ id, title, text, rarity, deltas });
+          }
+          body.pet.randomEvents.custom = cleaned;
+        }
+        if (body.twitch?.channelPoints && Array.isArray(body.twitch.channelPoints.customRewards)) {
+          const validActions = ['feed', 'drink', 'play', 'sleep', 'pet', 'revive'];
+          const cleaned = [];
+          const seenTitles = new Set();
+          for (const item of body.twitch.channelPoints.customRewards) {
+            if (!item || typeof item !== 'object') continue;
+            const title = String(item.title || '').trim().slice(0, 100);
+            const action = String(item.action || '').trim();
+            if (!title || !validActions.includes(action) || seenTitles.has(title.toLowerCase())) continue;
+            seenTitles.add(title.toLowerCase());
+            const cost = Math.max(1, Math.min(1000000, Math.round(Number(item.cost) || 100)));
+            cleaned.push({ title, action, cost });
+          }
+          body.twitch.channelPoints.customRewards = cleaned;
+        }
         const prevChat = JSON.stringify(config.twitch.chat);
         const prevPoints = JSON.stringify({
           enabled: config.twitch.channelPoints.enabled,
@@ -555,6 +603,20 @@ function createApp(options = {}) {
             if (name && Number.isFinite(n) && n > 0) cleaned[name] = Math.min(1000000, Math.round(n));
           }
           config.twitch.channelPoints.rewardCosts = cleaned;
+        }
+        if (Array.isArray(body.customRewards)) {
+          const validActions = ['feed', 'drink', 'play', 'sleep', 'pet', 'revive'];
+          const cleaned = [];
+          const seen = new Set();
+          for (const item of body.customRewards) {
+            if (!item || typeof item !== 'object') continue;
+            const title = String(item.title || '').trim().slice(0, 100);
+            const action = String(item.action || '').trim();
+            if (!title || !validActions.includes(action) || seen.has(title.toLowerCase())) continue;
+            seen.add(title.toLowerCase());
+            cleaned.push({ title, action, cost: Math.max(1, Math.min(1000000, Math.round(Number(item.cost) || 100))) });
+          }
+          config.twitch.channelPoints.customRewards = cleaned;
         }
         if (typeof body.oauthToken === 'string' && body.oauthToken.trim()) {
           config.twitch.channelPoints.oauthToken = body.oauthToken.trim();

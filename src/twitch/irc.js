@@ -311,6 +311,28 @@ class TwitchChatClient {
     this.ws.send(`PRIVMSG #${channel} :${text}`);
   }
 
+  /**
+   * Публичный ответ в чат (например, о результате покупки награды за баллы).
+   * Возвращает { ok, sent, reason }.
+   */
+  replyInChannel(text) {
+    const chatCfg = this.getConfig().twitch?.chat || {};
+    const message = String(text || '').trim();
+    if (!message) return { ok: false, sent: false, reason: 'empty' };
+    if (!chatCfg.enabled) return { ok: false, sent: false, reason: 'chat_disabled' };
+    if (chatCfg.replyInChat === false) return { ok: false, sent: false, reason: 'replies_disabled' };
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return { ok: false, sent: false, reason: 'not_connected' };
+    if (!this.status.authenticated) return { ok: false, sent: false, reason: 'not_authenticated' };
+    const channel = this.status.channel || chatCfg.channel;
+    if (!channel) return { ok: false, sent: false, reason: 'no_channel' };
+    try {
+      this.ws.send(`PRIVMSG #${channel} :${message}`);
+      return { ok: true, sent: true, channel };
+    } catch (err) {
+      return { ok: false, sent: false, reason: err.message };
+    }
+  }
+
   _matchCommand(text) {
     const firstWord = String(text || '').trim().split(/\s+/)[0].toLowerCase();
     if (!firstWord.startsWith('!')) return null;

@@ -21,7 +21,14 @@ function desiredRewards(config) {
   const cp = config.twitch?.channelPoints || {};
   const rewardMap = cp.rewardMap || {};
   const rewardCosts = cp.rewardCosts || {};
-  return Object.entries(rewardMap)
+  const customRewards = Array.isArray(cp.customRewards) ? cp.customRewards : [];
+  const merged = { ...rewardMap };
+  for (const custom of customRewards) {
+    const title = String(custom?.title || '').trim();
+    const action = String(custom?.action || '').trim();
+    if (title && action && !merged[title]) merged[title] = action;
+  }
+  return Object.entries(merged)
     .map(([title, action]) => {
       const name = String(title || '').trim();
       const preset = REWARD_PRESETS[action] || { cost: 100, prompt: name };

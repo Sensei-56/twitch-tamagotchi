@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { inspectRewards, syncRewards, REWARD_PRESETS } = require('../src/twitch/rewards');
+const { TwitchChatClient } = require('../src/twitch/irc');
 
 function makeConfig(overrides = {}) {
   return {
@@ -77,4 +78,39 @@ test('syncRewards patches changed cost on existing manageable reward', async () 
   } finally {
     mock.restore();
   }
+});
+
+test('customRewards are merged into desired rewards with custom cost', async () => {
+  const mock = mockFetch();
+  try {
+    const cfg = makeConfig();
+    cfg.twitch.channelPoints.customRewards = [{ title: 'Обнять питомца', action: 'pet', cost: 333 }];
+    cfg.twitch.channelPoints.rewardCosts['Обнять питомца'] = 333;
+    const snap = await inspectRewards(cfg);
+    const extra = snap.items.find((i) => i.title === 'Обнять питомца');
+    assert.ok(extra, 'custom reward should be present');
+    assert.equal(extra.action, 'pet');
+    assert.equal(extra.cost, 333);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('chat client replyInChannel sends message only when connected and authenticated', () => {
+  const sent = [];
+  const cfg = {
+    twitch: { chat: { enabled: true, channel: 'mychannel', replyInChat: true, botUsername: 'bot' } }
+  };
+  const chat = new TwitchChatClient({ getConfig: () => cfg, engine: {}, onStatusChange: () => {} });
+  chat.ws = { readyState: 1, send: (m) => sent.push(m) };
+  chat.status = { ...chat.status, authenticated: true, channel: 'mychannel' };
+  const res = chat.replyInChannel('🎁 Зритель покормил питомца');
+  assert.equal(res.sent, true);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].startsWith('PRIVMSG #mychannel :🎁'));
+
+  chat.status = { ...chat.status, authenticated: false };
+  const res2 = chat.replyInChannel('ещё');
+  assert.equal(res2.sent, false);
+  assert.equal(sent.length, 1);
 });

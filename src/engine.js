@@ -677,31 +677,34 @@ class TamagotchiEngine {
     if (this.data.isDead) return null;
     const now = customNow ?? this.now();
     const cfg = this.getConfig();
+    const customEvents = Array.isArray(cfg.pet.randomEvents?.custom) ? cfg.pet.randomEvents.custom : [];
+    const allEvents = [...RANDOM_AMBIENT_EVENTS, ...customEvents];
     const forced = forcedEventId
-      ? RANDOM_AMBIENT_EVENTS.find((e) => e.id === forcedEventId)
+      ? allEvents.find((e) => e.id === forcedEventId)
       : null;
     let ev = forced;
     if (!ev) {
       const weights = cfg.pet.randomEvents?.weights || {};
-      const pool = RANDOM_AMBIENT_EVENTS
+      const pool = allEvents
         .map((e) => ({ ev: e, weight: weights[e.id] === undefined ? 1 : Math.max(0, Number(weights[e.id]) || 0) }))
         .filter((item) => item.weight > 0);
       if (pool.length === 0) return null;
       ev = pickWeighted(pool, this.rng).ev;
     }
-    this._applyDeltas(ev.deltas);
-    const formatted = ev.text.replace(/\{pet\}/g, cfg.pet.name);
+    const deltas = ev.deltas || {};
+    this._applyDeltas(deltas);
+    const formatted = String(ev.text || '').replace(/\{pet\}/g, cfg.pet.name);
 
     const logEntry = {
       kind: 'random_event',
       action: 'event',
       eventId: ev.id,
-      rarity: ev.rarity,
-      title: ev.title,
+      rarity: ev.rarity || 'common',
+      title: ev.title || 'Событие',
       message: formatted,
       user: cfg.pet.name,
       source: 'random',
-      deltas: ev.deltas
+      deltas
     };
     this._pushLog(logEntry);
     this._recomputeState(now);

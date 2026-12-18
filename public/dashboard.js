@@ -57,6 +57,14 @@
     box.classList.remove('hidden');
   }
 
+  function escapeAttr(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
   function showFeedback(text, isErr = false) {
     showBoxFeedback('sim-feedback', text, isErr);
   }
@@ -475,10 +483,31 @@
     const rewardMap = cfg.twitch?.channelPoints?.rewardMap || {};
     const rewardCosts = cfg.twitch?.channelPoints?.rewardCosts || {};
     const defaultCostByAction = { feed: 100, drink: 100, play: 150, sleep: 200, pet: 50, revive: 500 };
+    const customRewards = Array.isArray(cfg.twitch?.channelPoints?.customRewards) ? cfg.twitch.channelPoints.customRewards : [];
+    const customByTitle = new Map(customRewards.map((r) => [String(r.title || '').trim().toLowerCase(), r]));
     for (const [rewardTitle, actionKey] of Object.entries(rewardMap)) {
       const costVal = rewardCosts[rewardTitle] ?? defaultCostByAction[actionKey] ?? 100;
+      const custom = customByTitle.get(String(rewardTitle).trim().toLowerCase());
       const row = document.createElement('div');
       row.className = 'reward-map-row';
+      if (custom) {
+        row.dataset.customReward = rewardTitle;
+        row.innerHTML = `
+          <input type="text" class="rm-title" value="${escapeAttr(rewardTitle)}" placeholder="Название награды на Twitch" />
+          <select class="rm-action">
+            <option value="feed" ${actionKey === 'feed' ? 'selected' : ''}>🍕 Покормить</option>
+            <option value="drink" ${actionKey === 'drink' ? 'selected' : ''}>💧 Напоить</option>
+            <option value="play" ${actionKey === 'play' ? 'selected' : ''}>🎮 Поиграть</option>
+            <option value="sleep" ${actionKey === 'sleep' ? 'selected' : ''}>💤 Уложить спать</option>
+            <option value="pet" ${actionKey === 'pet' ? 'selected' : ''}>💖 Погладить</option>
+            <option value="revive" ${actionKey === 'revive' ? 'selected' : ''}>✨ Воскресить</option>
+          </select>
+          <input type="number" class="rm-cost" min="1" max="1000000" step="1" value="${costVal}" title="Цена награды в баллах канала" placeholder="Цена" />
+          <button type="button" class="btn btn-small btn-danger" data-rm-remove="${escapeAttr(rewardTitle)}" title="Удалить награду">🗑</button>
+        `;
+        rMapGrid.appendChild(row);
+        continue;
+      }
       row.innerHTML = `
         <input type="text" class="rm-title" value="${rewardTitle}" placeholder="Название награды на Twitch" />
         <select class="rm-action">
@@ -492,6 +521,42 @@
         <input type="number" class="rm-cost" min="1" max="1000000" step="1" value="${costVal}" title="Цена награды в баллах канала" placeholder="Цена" />
       `;
       rMapGrid.appendChild(row);
+    }
+    // Удаление пользовательской награды из формы
+    rMapGrid.querySelectorAll('[data-rm-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const title = btn.dataset.rmRemove;
+        const cp = appData.config.twitch.channelPoints;
+        cp.customRewards = (Array.isArray(cp.customRewards) ? cp.customRewards : []).filter(
+          (r) => String(r.title || '').trim().toLowerCase() !== String(title).trim().toLowerCase()
+        );
+        if (cp.rewardMap) delete cp.rewardMap[title];
+        if (cp.rewardCosts) delete cp.rewardCosts[title];
+        configDirty = false;
+        populateConfigForms(appData);
+        configDirty = true;
+      });
+    });
+    // Добавление новой награды
+    const addRewardBtn = document.getElementById('btn-reward-add');
+    if (addRewardBtn && !addRewardBtn.dataset.bound) {
+      addRewardBtn.dataset.bound = '1';
+      addRewardBtn.addEventListener('click', () => {
+        const cp = appData.config.twitch.channelPoints;
+        cp.rewardMap = cp.rewardMap || {};
+        cp.rewardCosts = cp.rewardCosts || {};
+        cp.customRewards = Array.isArray(cp.customRewards) ? cp.customRewards : [];
+        let n = 1;
+        let title = `Новая награда ${n}`;
+        const existing = new Set(Object.keys(cp.rewardMap).map((t) => t.toLowerCase()));
+        while (existing.has(title.toLowerCase())) { n++; title = `Новая награда ${n}`; }
+        cp.rewardMap[title] = 'pet';
+        cp.rewardCosts[title] = 100;
+        cp.customRewards.push({ title, action: 'pet', cost: 100 });
+        configDirty = false;
+        populateConfigForms(appData);
+        configDirty = true;
+      });
     }
 
     // Balance & Cooldowns
@@ -527,13 +592,50 @@
     const reGrid = document.getElementById('random-events-grid');
     reGrid.innerHTML = '';
     const reWeights = reCfg.weights || {};
-    for (const ev of data.randomEventsCatalog || []) {
+    const customEvents = Array.isArray(reCfg.custom) ? reCfg.custom : [];
+    const customById = new Map(customEvents.map((e) => [e.id, e]));
+    const builtinCatalog = (data.randomEventsCatalog || []).map((e) => ({ ...e, isCustom: false }));
+    const customCatalog = customEvents.map((e) => ({ ...e, isCustom: true }));
+    for (const ev of [...builtinCatalog, ...customCatalog]) {
       const weightVal = reWeights[ev.id] === undefined ? 1 : reWeights[ev.id];
       const deltasText = Object.entries(ev.deltas || {})
         .map(([k, v]) => `${({ satiety: '🍕', hydration: '💧', mood: '💖', energy: '⚡' }[k] || k)}${v > 0 ? '+' : ''}${v}`)
         .join(' ');
       const row = document.createElement('div');
       row.className = 'event-weight-row';
+      if (ev.isCustom) {
+        const d = ev.deltas || {};
+        row.classList.add('event-custom-row');
+        row.dataset.customEvent = ev.id;
+        row.innerHTML = `
+          <div class="ew-info">
+            <input type="text" class="ev-title" value="${escapeAttr(ev.title)}" placeholder="Название события" maxlength="80" />
+            <input type="text" class="ev-text" value="${escapeAttr(ev.text)}" placeholder="Текст события ({pet} — имя питомца)" maxlength="300" />
+            <div class="ev-deltas">
+              <label>🍕<input type="number" class="ev-delta" data-delta="satiety" min="-100" max="100" value="${d.satiety ?? 0}" /></label>
+              <label>💧<input type="number" class="ev-delta" data-delta="hydration" min="-100" max="100" value="${d.hydration ?? 0}" /></label>
+              <label>💖<input type="number" class="ev-delta" data-delta="mood" min="-100" max="100" value="${d.mood ?? 0}" /></label>
+              <label>⚡<input type="number" class="ev-delta" data-delta="energy" min="-100" max="100" value="${d.energy ?? 0}" /></label>
+              <select class="ev-rarity">
+                <option value="common" ${ev.rarity === 'common' ? 'selected' : ''}>обычное</option>
+                <option value="crit" ${ev.rarity === 'crit' ? 'selected' : ''}>КРИТ</option>
+                <option value="quirky" ${ev.rarity === 'quirky' ? 'selected' : ''}>сюрприз</option>
+                <option value="fail" ${ev.rarity === 'fail' ? 'selected' : ''}>неудача</option>
+              </select>
+            </div>
+          </div>
+          <label class="ew-weight">
+            <span>Вес:</span>
+            <input type="number" min="0" max="100" step="1" data-re-weight="${ev.id}" value="${weightVal}" />
+          </label>
+          <div class="ew-actions">
+            <button type="button" class="btn btn-small" data-re-trigger="${ev.id}">▶ Тест</button>
+            <button type="button" class="btn btn-small btn-danger" data-re-remove="${ev.id}" title="Удалить событие">🗑</button>
+          </div>
+        `;
+        reGrid.appendChild(row);
+        continue;
+      }
       row.innerHTML = `
         <div class="ew-info">
           <b>${ev.title}</b>
@@ -549,6 +651,34 @@
     }
     if (!reGrid.children.length) {
       reGrid.innerHTML = '<div class="muted">Каталог событий не загружен.</div>';
+    }
+    // Удаление пользовательского события из формы (сохранится после «Сохранить»)
+    reGrid.querySelectorAll('[data-re-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.reRemove;
+        const evCfg = appData.config.pet.randomEvents;
+        evCfg.custom = (Array.isArray(evCfg.custom) ? evCfg.custom : []).filter((e) => e.id !== id);
+        if (evCfg.weights) delete evCfg.weights[id];
+        configDirty = false;
+        populateConfigForms(appData);
+        configDirty = true;
+      });
+    });
+    // Кнопка «Добавить событие»
+    const addEventBtn = document.getElementById('btn-re-add');
+    if (addEventBtn && !addEventBtn.dataset.bound) {
+      addEventBtn.dataset.bound = '1';
+      addEventBtn.addEventListener('click', () => {
+        const evCfg = appData.config.pet.randomEvents;
+        const custom = Array.isArray(evCfg.custom) ? evCfg.custom : [];
+        const id = `custom_${Date.now().toString(36)}`;
+        custom.push({ id, title: 'Новое событие', text: '{pet} что-то учудил(а)!', rarity: 'common', deltas: { satiety: 0, hydration: 0, mood: 5, energy: 0 } });
+        evCfg.custom = custom;
+        evCfg.weights = { ...(evCfg.weights || {}), [id]: 1 };
+        configDirty = false;
+        populateConfigForms(appData);
+        configDirty = true;
+      });
     }
     reGrid.querySelectorAll('[data-re-trigger]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -599,6 +729,17 @@
       if (title && Number.isFinite(cost) && cost > 0) rewardCosts[title] = Math.min(1000000, cost);
     });
     return rewardCosts;
+  }
+
+  function collectCustomRewards() {
+    const custom = [];
+    document.querySelectorAll('.reward-map-row[data-custom-reward]').forEach((row) => {
+      const title = row.querySelector('.rm-title').value.trim();
+      const action = row.querySelector('.rm-action').value;
+      const cost = Math.round(Number(row.querySelector('.rm-cost')?.value));
+      if (title) custom.push({ title, action, cost: Number.isFinite(cost) && cost > 0 ? Math.min(1000000, cost) : 100 });
+    });
+    return custom;
   }
 
   function applyRewardButton(data) {
@@ -722,7 +863,8 @@
       clientId: document.getElementById('cfg-es-client').value.trim(),
       oauthToken: document.getElementById('cfg-es-token').value.trim(),
       rewardMap: collectRewardMap(),
-      rewardCosts: collectRewardCosts()
+      rewardCosts: collectRewardCosts(),
+      customRewards: collectCustomRewards()
     });
     box.textContent = res.message || (res.ok ? 'Готово' : 'Не получилось');
     box.className = res.ok ? 'feedback' : 'feedback err';
@@ -734,6 +876,7 @@
   document.getElementById('btn-save-twitch').addEventListener('click', async () => {
     const rewardMap = collectRewardMap();
     const rewardCosts = collectRewardCosts();
+    const customRewards = collectCustomRewards();
 
     await postJson('/api/config', {
       twitch: {
@@ -749,7 +892,8 @@
           clientId: document.getElementById('cfg-es-client').value.trim(),
           oauthToken: document.getElementById('cfg-es-token').value.trim(),
           rewardMap,
-          rewardCosts
+          rewardCosts,
+          customRewards
         },
         webhook: {
           secret: document.getElementById('cfg-webhook-secret').value.trim()
@@ -786,6 +930,27 @@
         randomEvents: {
           enabled: document.getElementById('cfg-re-enabled').checked,
           allowWhileSleeping: document.getElementById('cfg-re-sleep').checked,
+          custom: (() => {
+            const list = [];
+            document.querySelectorAll('[data-custom-event]').forEach((row) => {
+              const deltas = {};
+              row.querySelectorAll('.ev-delta').forEach((inp) => {
+                const v = Number(inp.value);
+                deltas[inp.dataset.delta] = Number.isFinite(v) ? Math.max(-100, Math.min(100, Math.round(v))) : 0;
+              });
+              const title = row.querySelector('.ev-title')?.value.trim() || '';
+              const text = row.querySelector('.ev-text')?.value.trim() || '';
+              if (!title || !text) return;
+              list.push({
+                id: row.dataset.customEvent,
+                title,
+                text,
+                rarity: row.querySelector('.ev-rarity')?.value || 'common',
+                deltas
+              });
+            });
+            return list;
+          })(),
           weights: (() => {
             const weights = {};
             document.querySelectorAll('[data-re-weight]').forEach((el) => {

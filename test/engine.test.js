@@ -170,6 +170,19 @@ test('random events respect enabled flag, sleep setting, and weights', () => {
   assert.equal(forced.eventId, 'amb_cookie');
 });
 
+test('custom random events can be added, edited and triggered', () => {
+  const { engine, cfg } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.randomEvents.custom = [
+    { id: 'custom_1', title: 'Моё событие', text: '{pet} сделал(а) что-то милое!', rarity: 'common', deltas: { satiety: 5, hydration: 0, mood: 7, energy: 0 } }
+  ];
+  const before = engine.getSnapshot().needs.mood;
+  const forced = engine.triggerRandomEvent(undefined, true, 'custom_1');
+  assert.ok(forced);
+  assert.equal(forced.eventId, 'custom_1');
+  assert.equal(forced.title, 'Моё событие');
+  assert.ok(engine.getSnapshot().needs.mood >= before);
+});
+
 test('IRC parser extracts display-name and PRIVMSG command text', () => {
   const parsed = parseIrcLine('@badge-info=;color=#9147FF;display-name=CoolViewer :coolviewer!coolviewer@coolviewer.tmi.twitch.tv PRIVMSG #mychannel :!покормить');
   assert.equal(parsed.command, 'PRIVMSG');

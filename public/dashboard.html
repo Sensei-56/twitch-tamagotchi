@@ -172,14 +172,33 @@
       <div id="tab-twitch" class="tab-pane">
         <div class="panel">
           <div class="panel-head">
-            <h2>1. Команды в чате Twitch (IRC WebSocket)</h2>
-            <span id="twitch-chat-detail" class="muted"></span>
+            <h2>Подключение к Twitch: чат и баллы канала</h2>
+            <span class="muted">
+              <span id="twitch-chat-detail"></span>
+              <span id="twitch-es-detail"></span>
+            </span>
           </div>
-          <div class="form-grid">
-            <label class="check-inline span-2">
+
+          <h3 class="subhead">Что подключаем:</h3>
+          <div class="connect-choices">
+            <label class="connect-choice">
               <input type="checkbox" id="cfg-chat-enabled" />
-              <span>Включить подключение к чату Twitch</span>
+              <span class="choice-body">
+                <b>💬 Команды чата Twitch (IRC WebSocket)</b>
+                <span class="muted">Зрители пишут <code>!покормить</code>, <code>!напоить</code>, <code>!поиграть</code>, <code>!спать</code>, <code>!погладить</code> — бот читает чат канала. Для чтения токен не нужен.</span>
+              </span>
             </label>
+            <label class="connect-choice">
+              <input type="checkbox" id="cfg-es-enabled" />
+              <span class="choice-body">
+                <b>🎁 Награды за баллы канала (Channel Points / EventSub)</b>
+                <span class="muted">Зрители тратят баллы на награды-действия. Нужны Client ID и User OAuth Token (или кнопка «Войти через Twitch» ниже) либо локальный Webhook.</span>
+              </span>
+            </label>
+          </div>
+
+          <h3 class="subhead">Параметры чата:</h3>
+          <div class="form-grid">
             <label>
               <span>Имя канала Twitch (без #):</span>
               <input type="text" id="cfg-chat-channel" placeholder="например, my_channel" />
@@ -244,14 +263,10 @@
 
         <div class="panel">
           <div class="panel-head">
-            <h2>2. Награды за баллы канала (EventSub + Webhook)</h2>
-            <span id="twitch-es-detail" class="muted"></span>
+            <h2>Баллы канала: токены, награды и цены</h2>
+            <span id="twitch-es-status" class="muted"></span>
           </div>
           <div class="form-grid">
-            <label class="check-inline span-2">
-              <input type="checkbox" id="cfg-es-enabled" />
-              <span>Включить прямую подписку Twitch EventSub WebSocket</span>
-            </label>
             <label>
               <span>Twitch Client ID (<a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a>):</span>
               <input type="text" id="cfg-es-client" placeholder="Client ID приложения Twitch" />
@@ -261,6 +276,9 @@
               <input type="password" id="cfg-es-token" placeholder="User Access Token" />
             </label>
           </div>
+          <p class="help-text">
+            Чтобы подключить награды за баллы — поставь галочку <strong>«🎁 Награды за баллы канала»</strong> в блоке «Что подключаем» выше и заполни Client ID и токен (или нажми «🔑 Войти через Twitch» ниже).
+          </p>
           <p class="help-text">
             🔗 <strong>Где взять Client ID:</strong> <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> → «Register Your Application» → OAuth Redirect URL <code>http://localhost</code>, Category <em>Chat Bot</em> → скопируй <strong>Client ID</strong>.
             <br />

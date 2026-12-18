@@ -923,7 +923,9 @@
       chatBadge.className = 'conn-badge off';
     }
     document.getElementById('twitch-chat-detail').textContent =
-      chat.lastError || (chat.joined ? `Канал #${chat.channel} подтверждён` : chat.connected ? `Подключен к #${chat.channel}` : '');
+      (chat.lastError || (chat.joined ? `Канал #${chat.channel} подтверждён` : chat.connected ? `Подключен к #${chat.channel}` : '')) || '';
+    const chatDetailEl = document.getElementById('twitch-chat-detail');
+    if (chatDetailEl && chatDetailEl.textContent) chatDetailEl.textContent = ` · ${chatDetailEl.textContent}`;
     renderTwitchDiagnostics(chat);
 
     const esBadge = document.getElementById('badge-eventsub');
@@ -938,7 +940,11 @@
       esBadge.textContent = 'Баллы: Откл';
       esBadge.className = 'conn-badge off';
     }
-    document.getElementById('twitch-es-detail').textContent = es.lastError || (es.subscribed ? 'Подписка EventSub активна' : '');
+    const esDetailText = es.lastError || (es.subscribed ? 'Подписка EventSub активна' : '');
+    const esDetailEl = document.getElementById('twitch-es-detail');
+    if (esDetailEl) esDetailEl.textContent = esDetailText ? ` · ${esDetailText}` : '';
+    const esStatusEl = document.getElementById('twitch-es-status');
+    if (esStatusEl) esStatusEl.textContent = esDetailText;
 
     // Скорость симуляции
     document.getElementById('sim-speed-pill').textContent = snapshot.paused ? 'На паузе' : `Скорость: x${snapshot.timeScale}`;

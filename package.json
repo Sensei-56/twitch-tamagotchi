@@ -1,6 +1,6 @@
 {
   "name": "twitch-tamagotchi",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Интерактивный Twitch Тамагочи с 4 состояниями, экономикой потребностей, рандомом, случайными событиями, откатами, оверлеем для OBS и панелью управления",
   "license": "MIT",
   "author": "Sensei-56",
@@ -55,6 +55,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "license": "build/license.txt",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Twitch Tamagotchi",

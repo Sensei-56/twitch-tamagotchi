@@ -154,6 +154,8 @@ function createApp(options = {}) {
     onRedeemResult: ({ rewardTitle, user, result }) => {
       try {
         if (!result) return;
+        const cp = config.twitch?.channelPoints || {};
+        if (cp.replyInChat === false) return;
         if (result.ok && result.result) {
           chatClient.replyInChannel(`${result.result.emoji || '🎁'} ${result.result.message}`);
         } else if (result.error === 'cooldown' || result.error === 'pet_dead') {

@@ -37,6 +37,7 @@ copyBundledSpritesIfMissing();
 const { createApp } = require('../src/server');
 
 let mainWindow = null;
+let splashWindow = null;
 let tray = null;
 let appServer = null;
 let serverUrl = 'http://127.0.0.1:3030';
@@ -77,6 +78,50 @@ function showWindow() {
   mainWindow.focus();
 }
 
+function createSplash() {
+  try {
+    let version = '';
+    try {
+      version = require('../package.json').version || '';
+    } catch {}
+    splashWindow = new BrowserWindow({
+      width: 420,
+      height: 320,
+      frame: false,
+      resizable: false,
+      movable: true,
+      show: true,
+      center: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      backgroundColor: '#0e1017',
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    const splashPath = path.join(__dirname, 'splash.html');
+    splashWindow.loadFile(splashPath, { query: { ver: version } }).catch(() => {});
+    splashWindow.on('closed', () => {
+      splashWindow = null;
+    });
+  } catch {
+    splashWindow = null;
+  }
+}
+
+function setSplashStatus(text) {
+  if (!splashWindow || splashWindow.isDestroyed()) return;
+  try {
+    splashWindow.webContents.executeJavaScript(`window.setSplashStatus && window.setSplashStatus(${JSON.stringify(text)})`).catch(() => {});
+  } catch {}
+}
+
+function closeSplash() {
+  if (!splashWindow || splashWindow.isDestroyed()) return;
+  try {
+    splashWindow.close();
+  } catch {}
+  splashWindow = null;
+}
+
 function createWindow() {
   const iconPath = resolveIconPath();
   mainWindow = new BrowserWindow({
@@ -88,6 +133,7 @@ function createWindow() {
     icon: iconPath || undefined,
     backgroundColor: '#0e1017',
     autoHideMenuBar: true,
+    show: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -97,6 +143,14 @@ function createWindow() {
 
   mainWindow.setMenu(null);
   mainWindow.loadURL(serverUrl);
+
+  // Показываем главное окно, когда страница загрузилась, и закрываем заставку
+  mainWindow.once('ready-to-show', () => {
+    closeSplash();
+    if (!mainWindow) return;
+    mainWindow.show();
+    mainWindow.focus();
+  });
 
   // Сворачивание в трей вместо закрытия (OBS-оверлей продолжает работать)
   mainWindow.on('close', (e) => {
@@ -185,10 +239,14 @@ function launchInstaller(filePath) {
 }
 
 app.whenReady().then(async () => {
+  createSplash();
   let serverInfo = null;
   try {
+    setSplashStatus('Запуск локального сервера...');
     serverInfo = await startServer();
+    setSplashStatus('Открываем панель управления...');
   } catch (err) {
+    closeSplash();
     dialog.showErrorBox(
       'Twitch Tamagotchi',
       `Не удалось запустить локальный сервер.\n\n${err.message}`
@@ -203,6 +261,9 @@ app.whenReady().then(async () => {
 
   createWindow();
   createTray();
+
+  // Страховка: если окно почему-то не показалось за 8 секунд, убираем заставку
+  setTimeout(() => closeSplash(), 8000);
 
   if (serverInfo?.fallback) {
     dialog.showMessageBox(mainWindow, {

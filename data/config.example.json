@@ -119,7 +119,8 @@
         "Воскресить питомца": 500
       },
       "customRewards": [],
-      "disabledRewards": []
+      "disabledRewards": [],
+      "replyInChat": true
     },
     "webhook": {
       "secret": ""

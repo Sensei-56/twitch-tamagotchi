@@ -477,6 +477,7 @@
     document.getElementById('cfg-es-client').value = cfg.twitch?.channelPoints?.clientId || '';
     document.getElementById('cfg-es-token').value = cfg.twitch?.channelPoints?.oauthToken || '';
     document.getElementById('cfg-webhook-secret').value = cfg.twitch?.webhook?.secret || '';
+    document.getElementById('cfg-es-reply').checked = cfg.twitch?.channelPoints?.replyInChat !== false;
 
     const rMapGrid = document.getElementById('reward-map-grid');
     rMapGrid.innerHTML = '';
@@ -956,7 +957,8 @@
           rewardMap,
           rewardCosts,
           customRewards,
-          disabledRewards
+          disabledRewards,
+          replyInChat: document.getElementById('cfg-es-reply').checked
         },
         webhook: {
           secret: document.getElementById('cfg-webhook-secret').value.trim()

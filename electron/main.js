@@ -14,6 +14,7 @@ const DATA_DIR = path.join(USER_DATA_DIR, 'data');
 const ASSETS_DIR = path.join(USER_DATA_DIR, 'assets', 'states');
 process.env.TAMAGOCHI_DATA_DIR = DATA_DIR;
 process.env.TAMAGOCHI_ASSETS_DIR = ASSETS_DIR;
+process.env.TAMAGOCHI_UPDATES_DIR = path.join(USER_DATA_DIR, 'updates');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(ASSETS_DIR, { recursive: true });

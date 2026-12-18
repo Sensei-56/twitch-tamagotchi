@@ -119,9 +119,18 @@ async function checkForUpdates({ fetchImpl = global.fetch } = {}) {
 }
 
 function downloadDir() {
-  const dir = path.join(ROOT_DIR, 'updates');
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  // В Electron-приложении ROOT_DIR указывает внутрь app.asar (это файл, а не папка),
+  // поэтому установщики складываем в пользовательскую папку данных.
+  let base;
+  if (process.env.TAMAGOCHI_UPDATES_DIR) {
+    base = path.resolve(process.env.TAMAGOCHI_UPDATES_DIR);
+  } else if (process.env.TAMAGOCHI_DATA_DIR) {
+    base = path.join(path.dirname(path.resolve(process.env.TAMAGOCHI_DATA_DIR)), 'updates');
+  } else {
+    base = path.join(ROOT_DIR, 'updates');
+  }
+  fs.mkdirSync(base, { recursive: true });
+  return base;
 }
 
 async function downloadUpdate(assetUrl, assetName, { fetchImpl = global.fetch, onProgress } = {}) {

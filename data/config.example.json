@@ -118,7 +118,8 @@
         "Погладить питомца": 50,
         "Воскресить питомца": 500
       },
-      "customRewards": []
+      "customRewards": [],
+      "disabledRewards": []
     },
     "webhook": {
       "secret": ""
@@ -129,6 +130,7 @@
     "showCommands": true,
     "showCooldowns": true,
     "compactMode": false,
-    "theme": "dark"
+    "theme": "dark",
+    "newYearTheme": false
   }
 }

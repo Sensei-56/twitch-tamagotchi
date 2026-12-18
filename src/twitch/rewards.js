@@ -22,6 +22,7 @@ function desiredRewards(config) {
   const rewardMap = cp.rewardMap || {};
   const rewardCosts = cp.rewardCosts || {};
   const customRewards = Array.isArray(cp.customRewards) ? cp.customRewards : [];
+  const disabled = new Set((Array.isArray(cp.disabledRewards) ? cp.disabledRewards : []).map((t) => String(t || '').trim().toLowerCase()));
   const merged = { ...rewardMap };
   for (const custom of customRewards) {
     const title = String(custom?.title || '').trim();
@@ -29,6 +30,7 @@ function desiredRewards(config) {
     if (title && action && !merged[title]) merged[title] = action;
   }
   return Object.entries(merged)
+    .filter(([title]) => !disabled.has(String(title || '').trim().toLowerCase()))
     .map(([title, action]) => {
       const name = String(title || '').trim();
       const preset = REWARD_PRESETS[action] || { cost: 100, prompt: name };

@@ -182,10 +182,34 @@ function createApp(options = {}) {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = reqUrl.pathname;
 
-    // CORS для локальных инструментов (Streamer.bot / браузер)
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Безопасность: сервер локальный, поэтому CORS и Host ограничены localhost/127.0.0.1.
+    // Исключение — /api/webhook/redeem: его вызывают внешние инструменты (Streamer.bot/SAMMI), для него CORS остаётся открытым.
+    const isWebhook = pathname === '/api/webhook/redeem';
+    const origin = req.headers.origin || '';
+    const hostHeader = String(req.headers.host || '').toLowerCase();
+    const isLocalOrigin = !origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
+    const isLocalHost = !hostHeader || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(hostHeader);
+
+    if (!isLocalHost) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'forbidden_host', message: 'Доступ разрешён только с локального компьютера (localhost)' }));
+      return;
+    }
+    if (!isLocalOrigin && !isWebhook) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'forbidden_origin', message: 'Запросы с внешних сайтов запрещены' }));
+      return;
+    }
+    if (isWebhook) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    } else if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
       res.end();
@@ -617,6 +641,11 @@ function createApp(options = {}) {
             cleaned.push({ title, action, cost: Math.max(1, Math.min(1000000, Math.round(Number(item.cost) || 100))) });
           }
           config.twitch.channelPoints.customRewards = cleaned;
+        }
+        if (Array.isArray(body.disabledRewards)) {
+          config.twitch.channelPoints.disabledRewards = body.disabledRewards
+            .map((t) => String(t || '').trim().slice(0, 100))
+            .filter(Boolean);
         }
         if (typeof body.oauthToken === 'string' && body.oauthToken.trim()) {
           config.twitch.channelPoints.oauthToken = body.oauthToken.trim();

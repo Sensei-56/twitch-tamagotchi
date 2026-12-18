@@ -121,7 +121,9 @@ const DEFAULT_CONFIG = {
         'Воскресить питомца': 500
       },
       // Дополнительные награды, добавленные пользователем (сохраняются вместе с базовыми пресетами)
-      customRewards: []
+      customRewards: [],
+      // Названия наград, отключённых в панели (не создаются и не принимаются)
+      disabledRewards: []
     },
     webhook: {
       // Секретный ключ для POST /api/webhook/redeem (если пусто — открыт локально)
@@ -133,7 +135,8 @@ const DEFAULT_CONFIG = {
     showCommands: true,
     showCooldowns: true,
     compactMode: false,
-    theme: 'dark'
+    theme: 'dark',
+    newYearTheme: false
   }
 };
 

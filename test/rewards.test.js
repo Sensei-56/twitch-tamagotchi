@@ -96,6 +96,19 @@ test('customRewards are merged into desired rewards with custom cost', async () 
   }
 });
 
+test('disabledRewards are excluded from desired rewards', async () => {
+  const mock = mockFetch();
+  try {
+    const cfg = makeConfig();
+    cfg.twitch.channelPoints.disabledRewards = ['Покормить питомца'];
+    const snap = await inspectRewards(cfg);
+    assert.equal(snap.items.find((i) => i.action === 'feed'), undefined);
+    assert.ok(snap.items.find((i) => i.action === 'pet'));
+  } finally {
+    mock.restore();
+  }
+});
+
 test('chat client replyInChannel sends message only when connected and authenticated', () => {
   const sent = [];
   const cfg = {

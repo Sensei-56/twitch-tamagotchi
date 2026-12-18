@@ -245,6 +245,10 @@ class TwitchEventSubClient {
       const action = String(custom?.action || '').trim();
       if (title && action && !rewardMap[title]) rewardMap[title] = action;
     }
+    const disabled = new Set((Array.isArray(cp.disabledRewards) ? cp.disabledRewards : []).map((t) => String(t || '').trim().toLowerCase()));
+    for (const title of Object.keys(rewardMap)) {
+      if (disabled.has(title.trim().toLowerCase())) delete rewardMap[title];
+    }
     const normalized = String(rewardTitle || '').trim().toLowerCase();
     if (!normalized) return null;
 

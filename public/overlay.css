@@ -59,6 +59,75 @@ body.preview-bg {
   box-shadow: 0 10px 30px rgba(248, 113, 113, 0.25);
 }
 
+/* ===== Новогоднее оформление ===== */
+.snow-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 50;
+}
+
+.snowflake {
+  position: absolute;
+  top: -24px;
+  color: #ffffff;
+  text-shadow: 0 0 6px rgba(191, 219, 254, 0.9);
+  animation-name: snow-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  user-select: none;
+}
+
+@keyframes snow-fall {
+  0% { transform: translateY(0) translateX(0) rotate(0deg); }
+  50% { transform: translateY(55vh) translateX(18px) rotate(180deg); }
+  100% { transform: translateY(115vh) translateX(-12px) rotate(360deg); }
+}
+
+.garland {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  z-index: 60;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 10px 6px, #ff4d4d 0 4px, transparent 5px),
+    radial-gradient(circle at 30px 10px, #ffd93d 0 4px, transparent 5px),
+    radial-gradient(circle at 50px 6px, #4ade80 0 4px, transparent 5px),
+    radial-gradient(circle at 70px 10px, #60a5fa 0 4px, transparent 5px),
+    radial-gradient(circle at 90px 6px, #f472b6 0 4px, transparent 5px);
+  background-size: 100px 16px;
+  background-repeat: repeat-x;
+  filter: drop-shadow(0 0 6px rgba(255, 220, 120, 0.75));
+  animation: garland-blink 1.8s ease-in-out infinite alternate;
+}
+
+.garland.hidden { display: none; }
+
+@keyframes garland-blink {
+  from { filter: drop-shadow(0 0 4px rgba(255, 220, 120, 0.55)); opacity: 0.9; }
+  to { filter: drop-shadow(0 0 10px rgba(255, 220, 120, 0.95)); opacity: 1; }
+}
+
+body.newyear-theme .overlay-card.newyear {
+  background:
+    radial-gradient(circle at 20% 0%, rgba(220, 38, 38, 0.28), transparent 55%),
+    radial-gradient(circle at 85% 100%, rgba(22, 163, 74, 0.25), transparent 55%),
+    var(--bg-card);
+  border-color: rgba(255, 215, 0, 0.55);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 215, 0, 0.18);
+}
+
+body.newyear-theme.preview-bg {
+  background:
+    radial-gradient(circle at 15% 10%, rgba(220, 38, 38, 0.35), transparent 45%),
+    radial-gradient(circle at 85% 90%, rgba(22, 163, 74, 0.3), transparent 45%),
+    radial-gradient(circle at top left, #242038, #0b1220);
+}
+
 .overlay-card.compact .feed-box,
 .overlay-card.compact .commands-strip {
   display: none;

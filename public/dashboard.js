@@ -485,14 +485,18 @@
     const defaultCostByAction = { feed: 100, drink: 100, play: 150, sleep: 200, pet: 50, revive: 500 };
     const customRewards = Array.isArray(cfg.twitch?.channelPoints?.customRewards) ? cfg.twitch.channelPoints.customRewards : [];
     const customByTitle = new Map(customRewards.map((r) => [String(r.title || '').trim().toLowerCase(), r]));
+    const disabledRewards = new Set((Array.isArray(cfg.twitch?.channelPoints?.disabledRewards) ? cfg.twitch.channelPoints.disabledRewards : []).map((t) => String(t || '').trim().toLowerCase()));
     for (const [rewardTitle, actionKey] of Object.entries(rewardMap)) {
       const costVal = rewardCosts[rewardTitle] ?? defaultCostByAction[actionKey] ?? 100;
       const custom = customByTitle.get(String(rewardTitle).trim().toLowerCase());
+      const isEnabled = !disabledRewards.has(String(rewardTitle).trim().toLowerCase());
       const row = document.createElement('div');
       row.className = 'reward-map-row';
+      if (!isEnabled) row.classList.add('is-disabled');
       if (custom) {
         row.dataset.customReward = rewardTitle;
         row.innerHTML = `
+          <label class="rm-toggle" title="Включить/отключить награду"><input type="checkbox" class="rm-enabled" ${isEnabled ? 'checked' : ''} /></label>
           <input type="text" class="rm-title" value="${escapeAttr(rewardTitle)}" placeholder="Название награды на Twitch" />
           <select class="rm-action">
             <option value="feed" ${actionKey === 'feed' ? 'selected' : ''}>🍕 Покормить</option>
@@ -509,6 +513,7 @@
         continue;
       }
       row.innerHTML = `
+        <label class="rm-toggle" title="Включить/отключить награду"><input type="checkbox" class="rm-enabled" ${isEnabled ? 'checked' : ''} /></label>
         <input type="text" class="rm-title" value="${rewardTitle}" placeholder="Название награды на Twitch" />
         <select class="rm-action">
           <option value="feed" ${actionKey === 'feed' ? 'selected' : ''}>🍕 Покормить</option>
@@ -606,9 +611,15 @@
       if (ev.isCustom) {
         const d = ev.deltas || {};
         row.classList.add('event-custom-row');
+        if (weightVal <= 0) row.classList.add('is-disabled');
+        if (weightVal <= 0) row.classList.add('is-disabled');
         row.dataset.customEvent = ev.id;
         row.innerHTML = `
           <div class="ew-info">
+            <label class="ew-enable">
+              <input type="checkbox" class="ev-enabled-custom" ${weightVal > 0 ? 'checked' : ''} title="Включить/отключить событие" />
+              <span class="muted">вкл</span>
+            </label>
             <input type="text" class="ev-title" value="${escapeAttr(ev.title)}" placeholder="Название события" maxlength="80" />
             <input type="text" class="ev-text" value="${escapeAttr(ev.text)}" placeholder="Текст события ({pet} — имя питомца)" maxlength="300" />
             <div class="ev-deltas">
@@ -634,20 +645,57 @@
           </div>
         `;
         reGrid.appendChild(row);
+        const cbC = row.querySelector('.ev-enabled-custom');
+        const wC = row.querySelector('[data-re-weight]');
+        if (cbC && wC) {
+          cbC.addEventListener('change', () => {
+            if (!cbC.checked) {
+              wC.dataset.prev = wC.value && Number(wC.value) > 0 ? wC.value : '1';
+              wC.value = '0';
+              wC.disabled = true;
+              row.classList.add('is-disabled');
+            } else {
+              wC.disabled = false;
+              wC.value = wC.dataset.prev || '1';
+              row.classList.remove('is-disabled');
+            }
+            configDirty = true;
+          });
+        }
         continue;
       }
       row.innerHTML = `
         <div class="ew-info">
-          <b>${ev.title}</b>
+          <label class="ew-enable">
+            <input type="checkbox" class="ev-enabled" ${weightVal > 0 ? 'checked' : ''} title="Включить/отключить событие" />
+            <b>${escapeAttr(ev.title)}</b>
+          </label>
           <span class="muted">${deltasText}</span>
         </div>
         <label class="ew-weight">
           <span>Вес:</span>
-          <input type="number" min="0" max="100" step="1" data-re-weight="${ev.id}" value="${weightVal}" />
+          <input type="number" min="0" max="100" step="1" data-re-weight="${ev.id}" value="${weightVal}" ${weightVal > 0 ? '' : 'disabled'} />
         </label>
         <button type="button" class="btn btn-small" data-re-trigger="${ev.id}">▶ Тест</button>
       `;
       reGrid.appendChild(row);
+      const cb = row.querySelector('.ev-enabled');
+      const weightInput = row.querySelector('[data-re-weight]');
+      if (cb && weightInput) {
+        cb.addEventListener('change', () => {
+          if (!cb.checked) {
+            weightInput.dataset.prev = weightInput.value && Number(weightInput.value) > 0 ? weightInput.value : '1';
+            weightInput.value = '0';
+            weightInput.disabled = true;
+            row.classList.add('is-disabled');
+          } else {
+            weightInput.disabled = false;
+            weightInput.value = weightInput.dataset.prev || '1';
+            row.classList.remove('is-disabled');
+          }
+          configDirty = true;
+        });
+      }
     }
     if (!reGrid.children.length) {
       reGrid.innerHTML = '<div class="muted">Каталог событий не загружен.</div>';
@@ -703,6 +751,8 @@
     document.getElementById('cfg-ov-feed').checked = cfg.overlay?.showFeed !== false;
     document.getElementById('cfg-ov-cmds').checked = cfg.overlay?.showCommands !== false;
     document.getElementById('cfg-ov-cds').checked = cfg.overlay?.showCooldowns !== false;
+    document.getElementById('cfg-ov-newyear').checked = Boolean(cfg.overlay?.newYearTheme);
+    applyDashNewYear(Boolean(cfg.overlay?.newYearTheme));
   }
 
   // Пометка формы как редактируемой при вводе
@@ -740,6 +790,16 @@
       if (title) custom.push({ title, action, cost: Number.isFinite(cost) && cost > 0 ? Math.min(1000000, cost) : 100 });
     });
     return custom;
+  }
+
+  function collectDisabledRewards() {
+    const disabled = [];
+    document.querySelectorAll('.reward-map-row').forEach((row) => {
+      const toggle = row.querySelector('.rm-enabled');
+      const title = row.querySelector('.rm-title')?.value.trim();
+      if (toggle && !toggle.checked && title) disabled.push(title);
+    });
+    return disabled;
   }
 
   function applyRewardButton(data) {
@@ -864,7 +924,8 @@
       oauthToken: document.getElementById('cfg-es-token').value.trim(),
       rewardMap: collectRewardMap(),
       rewardCosts: collectRewardCosts(),
-      customRewards: collectCustomRewards()
+      customRewards: collectCustomRewards(),
+      disabledRewards: collectDisabledRewards()
     });
     box.textContent = res.message || (res.ok ? 'Готово' : 'Не получилось');
     box.className = res.ok ? 'feedback' : 'feedback err';
@@ -877,6 +938,7 @@
     const rewardMap = collectRewardMap();
     const rewardCosts = collectRewardCosts();
     const customRewards = collectCustomRewards();
+    const disabledRewards = collectDisabledRewards();
 
     await postJson('/api/config', {
       twitch: {
@@ -893,7 +955,8 @@
           oauthToken: document.getElementById('cfg-es-token').value.trim(),
           rewardMap,
           rewardCosts,
-          customRewards
+          customRewards,
+          disabledRewards
         },
         webhook: {
           secret: document.getElementById('cfg-webhook-secret').value.trim()
@@ -978,7 +1041,8 @@
         compactMode: document.getElementById('cfg-ov-compact').checked,
         showFeed: document.getElementById('cfg-ov-feed').checked,
         showCommands: document.getElementById('cfg-ov-cmds').checked,
-        showCooldowns: document.getElementById('cfg-ov-cds').checked
+        showCooldowns: document.getElementById('cfg-ov-cds').checked,
+        newYearTheme: document.getElementById('cfg-ov-newyear').checked
       }
     });
     configDirty = false;
@@ -1167,6 +1231,51 @@
   }
 
   connectSSE();
+
+  // ===== Новогоднее оформление панели =====
+  let dashSnowTimer = null;
+  let dashGarlandEl = null;
+  let dashSnowEl = null;
+  function applyDashNewYear(enabled) {
+    document.body.classList.toggle('newyear-theme', Boolean(enabled));
+    if (enabled) {
+      if (!dashGarlandEl) {
+        dashGarlandEl = document.createElement('div');
+        dashGarlandEl.className = 'dash-garland';
+        document.body.appendChild(dashGarlandEl);
+      }
+      dashGarlandEl.classList.remove('hidden');
+      if (!dashSnowEl) {
+        dashSnowEl = document.createElement('div');
+        dashSnowEl.className = 'dash-snow';
+        document.body.appendChild(dashSnowEl);
+      }
+      if (!dashSnowTimer) {
+        const flakes = ['❄', '❅', '❆', '✦', '•'];
+        const spawn = () => {
+          if (!document.body.classList.contains('newyear-theme')) return;
+          const flake = document.createElement('span');
+          flake.className = 'snowflake';
+          flake.textContent = flakes[Math.floor(Math.random() * flakes.length)];
+          flake.style.left = `${Math.random() * 100}%`;
+          flake.style.fontSize = `${8 + Math.random() * 14}px`;
+          flake.style.animationDuration = `${7 + Math.random() * 8}s`;
+          flake.style.opacity = String(0.35 + Math.random() * 0.45);
+          dashSnowEl.appendChild(flake);
+          setTimeout(() => flake.remove(), 16000);
+        };
+        for (let i = 0; i < 10; i++) setTimeout(spawn, i * 250);
+        dashSnowTimer = setInterval(spawn, 700);
+      }
+    } else {
+      if (dashGarlandEl) dashGarlandEl.classList.add('hidden');
+      if (dashSnowEl) dashSnowEl.innerHTML = '';
+      if (dashSnowTimer) {
+        clearInterval(dashSnowTimer);
+        dashSnowTimer = null;
+      }
+    }
+  }
 
   // ===== FAQ и обновления =====
   let lastUpdateInfo = null;

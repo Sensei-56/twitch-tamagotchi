@@ -288,6 +288,19 @@ npm test
 
 ---
 
+## 🔒 Безопасность
+
+Twitch Tamagotchi — локальная программа, и это сделано намеренно:
+
+- Сервер слушает только `127.0.0.1` (localhost) — из интернета к панели и оверлею подключиться нельзя.
+- Запросы с посторонних сайтов отклоняются: проверяются заголовки `Host` и `Origin` (CORS разрешён только для localhost; исключение — `/api/webhook/redeem`, который вызывают Streamer.bot/SAMMI). Добавлены заголовки `X-Content-Type-Options: nosniff` и `Referrer-Policy: no-referrer`.
+- Данные и токены Twitch хранятся только локально (`data/config.json` в веб-версии или `%APPDATA%\TwitchTamagotchi\data\config.json` в приложении) и не коммитятся в git (`.gitignore`).
+- Сеть используется только для Twitch (чат, награды, OAuth) и проверки обновлений на GitHub.
+- Исходный код открыт — его можно проверить на GitHub. Установщик не подписан сертификатом, поэтому Windows SmartScreen может предупредить «Неизвестный издатель» — это ожидаемо для открытых проектов.
+- Отозвать токен Twitch можно в любой момент: https://www.twitch.tv/settings/connections
+
+---
+
 ## 📄 Лицензия
 
 MIT — см. файл [LICENSE](LICENSE).

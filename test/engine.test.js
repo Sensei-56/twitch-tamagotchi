@@ -242,6 +242,44 @@ test('top chat summary lists top viewers', () => {
   assert.match(summary, /Топ заботы/);
 });
 
+test('cleanliness decays, wash action raises it, dirty state when low', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: true, health: false };
+  cfg.pet.decayPerMinute.cleanliness = 1.3;
+  engine.setNeeds({ cleanliness: 80 });
+  advanceMs(10 * 60_000);
+  engine.tick();
+  const afterDecay = engine.getSnapshot().needs.cleanliness;
+  assert.ok(afterDecay < 80, `expected cleanliness decay, got ${afterDecay}`);
+
+  engine.setNeeds({ cleanliness: 10 });
+  assert.equal(engine.getSnapshot().dirty, true);
+  assert.equal(engine.getSnapshot().state, 'bad');
+
+  const res = engine.performAction({ action: 'wash', user: 'Tester', bypassCooldown: true });
+  assert.equal(res.ok, true);
+  assert.ok(engine.getSnapshot().needs.cleanliness > 10);
+});
+
+test('health drops when hungry, sickness appears, heal raises health', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: false, health: true };
+  engine.setNeeds({ satiety: 10, hydration: 10, health: 100 });
+  advanceMs(30 * 60_000);
+  engine.tick();
+  const snap = engine.getSnapshot();
+  assert.ok(snap.needs.health < 100, `expected health drop, got ${snap.needs.health}`);
+
+  engine.setNeeds({ health: 30 });
+  advanceMs(1000);
+  engine.tick();
+  assert.equal(engine.getSnapshot().sick, true);
+
+  const res = engine.performAction({ action: 'heal', user: 'Tester', bypassCooldown: true });
+  assert.equal(res.ok, true);
+  assert.ok(engine.getSnapshot().needs.health > 30);
+});
+
 test('IRC parser extracts display-name and PRIVMSG command text', () => {
   const parsed = parseIrcLine('@badge-info=;color=#9147FF;display-name=CoolViewer :coolviewer!coolviewer@coolviewer.tmi.twitch.tv PRIVMSG #mychannel :!покормить');
   assert.equal(parsed.command, 'PRIVMSG');

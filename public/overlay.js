@@ -83,7 +83,9 @@
     eating: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#fb923c" fill-opacity="0.2" stroke="#fdba74" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#fff7ed"/><circle cx="50" cy="37" r="3.2" fill="#fff7ed"/><path d="M28 50 Q40 62 52 50" stroke="#fff7ed" stroke-width="3.2" stroke-linecap="round"/><path d="M60 16 L68 24 M66 14 L72 20" stroke="#fdba74" stroke-width="2.5" stroke-linecap="round"/></svg>`,
     playing: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#a78bfa" fill-opacity="0.22" stroke="#c4b5fd" stroke-width="3"/><path d="M26 38 Q30 32 34 38" stroke="#f5f3ff" stroke-width="3" stroke-linecap="round"/><path d="M46 38 Q50 32 54 38" stroke="#f5f3ff" stroke-width="3" stroke-linecap="round"/><path d="M28 48 Q40 60 52 48" stroke="#f5f3ff" stroke-width="3.2" stroke-linecap="round"/><circle cx="66" cy="20" r="6" stroke="#c4b5fd" stroke-width="2.5"/></svg>`,
     drinking: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#38bdf8" fill-opacity="0.22" stroke="#7dd3fc" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#f0f9ff"/><circle cx="50" cy="37" r="3.2" fill="#f0f9ff"/><path d="M31 50 Q40 57 49 50" stroke="#f0f9ff" stroke-width="3" stroke-linecap="round"/><path d="M62 14 Q66 20 62 24 Q58 20 62 14" fill="#7dd3fc"/></svg>`,
-    joy: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#f472b6" fill-opacity="0.24" stroke="#f9a8d4" stroke-width="3"/><path d="M26 36 Q30 29 34 36" stroke="#fff1f2" stroke-width="3" stroke-linecap="round"/><path d="M46 36 Q50 29 54 36" stroke="#fff1f2" stroke-width="3" stroke-linecap="round"/><path d="M27 47 Q40 64 53 47" stroke="#fff1f2" stroke-width="3.4" stroke-linecap="round"/><path d="M64 16 L66 21 L71 22 L66 24 L64 29 L62 24 L57 22 L62 21 Z" fill="#fbbf24"/></svg>`
+    joy: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#f472b6" fill-opacity="0.24" stroke="#f9a8d4" stroke-width="3"/><path d="M26 36 Q30 29 34 36" stroke="#fff1f2" stroke-width="3" stroke-linecap="round"/><path d="M46 36 Q50 29 54 36" stroke="#fff1f2" stroke-width="3" stroke-linecap="round"/><path d="M27 47 Q40 64 53 47" stroke="#fff1f2" stroke-width="3.4" stroke-linecap="round"/><path d="M64 16 L66 21 L71 22 L66 24 L64 29 L62 24 L57 22 L62 21 Z" fill="#fbbf24"/></svg>`,
+    dirty: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#a3a3a3" fill-opacity="0.22" stroke="#d4d4d4" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#f5f5f5"/><circle cx="50" cy="37" r="3.2" fill="#f5f5f5"/><path d="M31 52 Q40 48 49 52" stroke="#f5f5f5" stroke-width="3" stroke-linecap="round"/><path d="M20 26 Q24 22 28 26 M52 24 Q56 20 60 24" stroke="#d4d4d4" stroke-width="2.5" stroke-linecap="round"/><path d="M24 58 Q28 55 32 58 M48 60 Q52 57 56 60" stroke="#a3a3a3" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+    sick: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#a78bfa" fill-opacity="0.22" stroke="#c4b5fd" stroke-width="3"/><path d="M26 36 L34 40 M34 36 L26 40 M46 36 L54 40 M54 36 L46 40" stroke="#f5f3ff" stroke-width="2.6" stroke-linecap="round"/><path d="M32 54 Q40 50 48 54" stroke="#f5f3ff" stroke-width="3" stroke-linecap="round"/><rect x="56" y="14" width="12" height="4" rx="1.5" fill="#fca5a5"/><rect x="60" y="10" width="4" height="12" rx="1.5" fill="#fca5a5"/></svg>`
   };
 
   let lastSeenLogId = null;
@@ -186,6 +188,8 @@
     const disabledSlots = new Set(Array.isArray(config?.overlay?.disabledSlots) ? config.overlay.disabledSlots : []);
     let slotKey = stateKey;
     if (snapshot.isDead && !disabledSlots.has('dead')) slotKey = 'dead';
+    else if (snapshot.sick && !disabledSlots.has('sick')) slotKey = 'sick';
+    else if (snapshot.dirty && !disabledSlots.has('dirty')) slotKey = 'dirty';
     else if (snapshot.actionSlot && !disabledSlots.has(snapshot.actionSlot)) slotKey = snapshot.actionSlot;
     if (disabledSlots.has(slotKey)) slotKey = 'normal';
     const asset = assets?.[slotKey];
@@ -207,6 +211,25 @@
       const val = Math.round(snapshot.needs[key] ?? 0);
       const valEl = document.getElementById(`val-${key}`);
       const barEl = document.getElementById(`bar-${key}`);
+      if (valEl) valEl.textContent = `${val}%`;
+      if (barEl) {
+        barEl.style.width = `${val}%`;
+        barEl.style.backgroundColor = barColor(val);
+      }
+    }
+    // Доп. показатели: чистота и здоровье (если включены)
+    const features = snapshot.features || {};
+    const extraNeeds = [
+      { key: 'cleanliness', rowId: 'need-cleanliness', enabled: Boolean(features.cleanliness) },
+      { key: 'health', rowId: 'need-health', enabled: Boolean(features.health) }
+    ];
+    for (const extra of extraNeeds) {
+      const row = document.getElementById(extra.rowId);
+      if (row) row.classList.toggle('hidden', !extra.enabled);
+      if (!extra.enabled) continue;
+      const val = Math.round(snapshot.needs[extra.key] ?? 0);
+      const valEl = document.getElementById(`val-${extra.key}`);
+      const barEl = document.getElementById(`bar-${extra.key}`);
       if (valEl) valEl.textContent = `${val}%`;
       if (barEl) {
         barEl.style.width = `${val}%`;

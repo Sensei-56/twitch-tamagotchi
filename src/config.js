@@ -12,7 +12,7 @@ const ASSETS_STATES_DIR = process.env.TAMAGOCHI_ASSETS_DIR
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 // Базовые слоты состояний + слоты событий (смерть, еда, игра, вода)
-const STATE_KEYS = ['happy', 'normal', 'bad', 'critical', 'dead', 'eating', 'playing', 'drinking', 'joy'];
+const STATE_KEYS = ['happy', 'normal', 'bad', 'critical', 'dead', 'eating', 'playing', 'drinking', 'joy', 'dirty', 'sick'];
 const BASE_STATE_KEYS = ['happy', 'normal', 'bad', 'critical'];
 const ALLOWED_IMAGE_EXTS = ['.png', '.gif', '.webp', '.jpg', '.jpeg', '.svg'];
 
@@ -31,7 +31,15 @@ const DEFAULT_CONFIG = {
       satiety: 1.6,
       hydration: 2.1,
       mood: 1.2,
-      energy: 1.4
+      energy: 1.4,
+      cleanliness: 1.3
+    },
+    // Дополнительные показатели (можно включать/отключать)
+    features: {
+      // Чистота: падает со временем, команда !помыть
+      cleanliness: false,
+      // Здоровье и болезнь: падает от голода/грязи, лечится !лечить
+      health: false
     },
     // Интервал проверки случайных мини-событий (в секундах)
     randomEventIntervalSec: 120,
@@ -84,7 +92,9 @@ const DEFAULT_CONFIG = {
       play: 20,
       sleep: 30,
       pet: 10,
-      gift: 25
+      gift: 25,
+      wash: 20,
+      heal: 30
     },
     // Могут ли награды за баллы канала игнорировать откаты
     channelPointsBypassCooldown: true
@@ -96,6 +106,8 @@ const DEFAULT_CONFIG = {
     sleep: ['!спать', '!отдохнуть', '!сон', '!sleep'],
     pet: ['!погладить', '!гладить', '!ласка', '!pet'],
     gift: ['!подарить', '!подарок', '!gift'],
+    wash: ['!помыть', '!купать', '!искупать', '!wash'],
+    heal: ['!лечить', '!вылечить', '!лекарство', '!heal'],
     revive: ['!воскресить', '!оживить', '!revive'],
     status: ['!статус', '!питомец', '!status'],
     top: ['!топ', '!top', '!лидеры', '!лидерборд']

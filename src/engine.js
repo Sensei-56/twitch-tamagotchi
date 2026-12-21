@@ -12,7 +12,9 @@ const ACTION_META = {
   play: { key: 'play', label: 'Поиграть', emoji: '🎮' },
   sleep: { key: 'sleep', label: 'Уложить спать', emoji: '💤' },
   pet: { key: 'pet', label: 'Погладить', emoji: '💖' },
-  gift: { key: 'gift', label: 'Подарить подарок', emoji: '🎁' }
+  gift: { key: 'gift', label: 'Подарить подарок', emoji: '🎁' },
+  wash: { key: 'wash', label: 'Помыть', emoji: '🧼' },
+  heal: { key: 'heal', label: 'Полечить', emoji: '💊' }
 };
 
 const STATE_META = {
@@ -271,6 +273,82 @@ const RNG_TABLES = {
       text: '{user} протянул(а) {pet} загадочную коробку — внутри что-то шуршит и вкусно пахнет!',
       deltas: { satiety: 8, hydration: 0, mood: 18, energy: 2 }
     }
+  ],
+  wash: [
+    {
+      id: 'wash_bath',
+      rarity: 'common',
+      weight: 40,
+      title: 'Тёплая ванна',
+      text: '{user} устроил(а) {pet} тёплую ванну с пеной — теперь питомец сияет чистотой!',
+      deltas: { satiety: 0, hydration: 0, mood: 8, energy: -2 },
+      cleanliness: 45
+    },
+    {
+      id: 'wash_shower',
+      rarity: 'crit',
+      weight: 25,
+      title: 'КРИТ! Спа-день',
+      text: '{user} устроил(а) {pet} настоящий спа-день с шампунем и полотенцем!',
+      deltas: { satiety: 0, hydration: 0, mood: 14, energy: -3 },
+      cleanliness: 70
+    },
+    {
+      id: 'wash_splash',
+      rarity: 'quirky',
+      weight: 20,
+      title: 'Разбрызгал воду',
+      text: '{user} попытался(ась) помыть {pet}, но питомец устроил фонтан брызг!',
+      deltas: { satiety: 0, hydration: 0, mood: 6, energy: -4 },
+      cleanliness: 25
+    },
+    {
+      id: 'wash_escape',
+      rarity: 'fail',
+      weight: 15,
+      title: 'Убежал от воды',
+      text: '{pet} увидел(а) воду и удрал(а) под диван!',
+      deltas: { satiety: 0, hydration: 0, mood: -3, energy: -3 },
+      cleanliness: 5
+    }
+  ],
+  heal: [
+    {
+      id: 'heal_pill',
+      rarity: 'common',
+      weight: 40,
+      title: 'Витаминка',
+      text: '{user} дал(а) {pet} витаминку — питомцу заметно полегчало!',
+      deltas: { satiety: 0, hydration: 0, mood: 4, energy: 2 },
+      health: 30
+    },
+    {
+      id: 'heal_doctor',
+      rarity: 'crit',
+      weight: 25,
+      title: 'КРИТ! Приём у ветеринара',
+      text: '{user} сводил(а) {pet} к ветеринару — питомец здоров как бык!',
+      deltas: { satiety: 0, hydration: 0, mood: 10, energy: 4 },
+      health: 60
+    },
+    {
+      id: 'heal_tea',
+      rarity: 'quirky',
+      weight: 20,
+      title: 'Тёплый чай с малиной',
+      text: '{user} напоил(а) {pet} тёплым чаем с малиной — питомцу стало лучше.',
+      deltas: { satiety: 0, hydration: 6, mood: 5, energy: 2 },
+      health: 22
+    },
+    {
+      id: 'heal_refuse',
+      rarity: 'fail',
+      weight: 15,
+      title: 'Отказался лечиться',
+      text: '{pet} наотрез отказался(ась) принимать лекарство и спрятался(ась)!',
+      deltas: { satiety: 0, hydration: 0, mood: -4, energy: -2 },
+      health: 5
+    }
   ]
 };
 
@@ -336,8 +414,12 @@ function createInitialState(now = Date.now()) {
       satiety: 78,
       hydration: 74,
       mood: 80,
-      energy: 82
+      energy: 82,
+      cleanliness: 80,
+      health: 100
     },
+    sick: false,
+    sickSinceAt: 0,
     state: 'happy',
     stateDetail: 'Счастлив и бодр',
     harmony: true,
@@ -464,9 +546,14 @@ class TamagotchiEngine {
   _recomputeState(now = this.now()) {
     const cfg = this.getConfig();
     const { satiety, hydration, mood, energy } = this.data.needs;
+    const cleanliness = this.data.needs.cleanliness ?? 80;
+    const health = this.data.needs.health ?? 100;
+    const features = cfg.pet.features || {};
     const minNeed = Math.min(satiety, hydration, mood, energy);
     const avgNeed = (satiety + hydration + mood + energy) / 4;
     const sleeping = this._isSleeping(now);
+    const isDirty = Boolean(features.cleanliness && cleanliness < 25);
+    const isSick = Boolean(features.health && this.data.sick);
 
     if (this.data.isDead) {
       this.data.state = 'critical';
@@ -487,6 +574,17 @@ class TamagotchiEngine {
     }
 
     this.data.harmony = minNeed >= 60;
+    this.data.dirty = isDirty;
+    if (isSick) {
+      this.data.state = health < 25 ? 'critical' : 'bad';
+      this.data.stateDetail = health < 25 ? 'Совсем плохо — срочно нужно лечение!' : 'Питомец заболел — нужна помощь!';
+      return;
+    }
+    if (isDirty) {
+      this.data.state = 'bad';
+      this.data.stateDetail = 'Завонял — пора помыться!';
+      return;
+    }
 
     if (sleeping) {
       this.data.state = 'critical';
@@ -549,6 +647,12 @@ class TamagotchiEngine {
     n.hydration = round1(clamp(n.hydration + (deltas.hydration || 0)));
     n.mood = round1(clamp(n.mood + (deltas.mood || 0)));
     n.energy = round1(clamp(n.energy + (deltas.energy || 0)));
+    if (deltas.cleanliness) {
+      n.cleanliness = round1(clamp((n.cleanliness ?? 80) + (deltas.cleanliness || 0)));
+    }
+    if (deltas.health) {
+      n.health = round1(clamp((n.health ?? 100) + (deltas.health || 0)));
+    }
   }
 
   _triggerDeath(now, reason) {
@@ -608,8 +712,13 @@ class TamagotchiEngine {
       satiety: restoreVal,
       hydration: restoreVal,
       mood: restoreVal,
-      energy: restoreVal
+      energy: restoreVal,
+      cleanliness: Math.max(restoreVal, 80),
+      health: 100
     };
+    this.data.sick = false;
+    this.data.sickSinceAt = 0;
+    this.data.dirty = false;
 
     const logEntry = {
       kind: 'revive',
@@ -688,6 +797,43 @@ class TamagotchiEngine {
       n.hydration = round1(clamp(n.hydration - base.hydration * minutes));
       n.mood = round1(clamp(n.mood - base.mood * hungerStress * tiredStress * minutes));
       n.energy = round1(clamp(n.energy - base.energy * (n.satiety < 20 ? 1.35 : 1) * minutes));
+    }
+
+    // Чистота и здоровье (если включены в настройках)
+    const features = cfg.pet.features || {};
+    if (features.cleanliness) {
+      const cleanDecay = base.cleanliness ?? 1.3;
+      n.cleanliness = round1(clamp((n.cleanliness ?? 80) - cleanDecay * (sleeping ? 0.4 : 1) * minutes));
+      // Грязь бьёт по настроению
+      if (n.cleanliness < 20) {
+        n.mood = round1(clamp(n.mood - 1.2 * minutes));
+      }
+    }
+    if (features.health) {
+      // Здоровье падает, если питомец голоден, хочет пить или грязный
+      let healthDelta = 0;
+      if (n.satiety < 20) healthDelta -= 1.5 * minutes;
+      if (n.hydration < 20) healthDelta -= 1.5 * minutes;
+      if (features.cleanliness && (n.cleanliness ?? 80) < 15) healthDelta -= 1.0 * minutes;
+      // Восстановление при хорошем уходе
+      if (healthDelta === 0 && n.satiety >= 50 && n.hydration >= 50) {
+        healthDelta += 0.6 * minutes;
+      }
+      if (healthDelta !== 0) {
+        n.health = round1(clamp((n.health ?? 100) + healthDelta));
+      }
+      // Болезнь: если здоровье упало ниже 45 — питомец заболевает
+      if (!this.data.sick && (n.health ?? 100) < 45) {
+        this.data.sick = true;
+        this.data.sickSinceAt = now;
+      }
+      // Болезнь бьёт по настроению и энергии
+      if (this.data.sick) {
+        n.mood = round1(clamp(n.mood - 0.8 * minutes));
+        n.energy = round1(clamp(n.energy - 0.6 * minutes));
+        // Без лечения здоровье продолжает медленно падать
+        n.health = round1(clamp((n.health ?? 100) - 0.4 * minutes));
+      }
     }
 
     let randomEvent = null;
@@ -901,6 +1047,25 @@ class TamagotchiEngine {
 
     this._applyDeltas(outcome.deltas);
 
+    // Чистота и здоровье: доп. эффект действия
+    if (outcome.cleanliness) {
+      const n2 = this.data.needs;
+      n2.cleanliness = round1(clamp((n2.cleanliness ?? 80) + outcome.cleanliness));
+    }
+    if (outcome.health) {
+      const n2 = this.data.needs;
+      n2.health = round1(clamp((n2.health ?? 100) + outcome.health));
+      if (this.data.sick && n2.health >= 85) {
+        this.data.sick = false;
+        this.data.sickSinceAt = 0;
+      }
+    }
+    // Мытьё снимает болезнь, если здоровье уже восстановилось
+    if (action === 'wash' && this.data.sick && this.data.needs.health >= 70) {
+      this.data.sick = false;
+      this.data.sickSinceAt = 0;
+    }
+
     // Запись откатов (если это не обход и не мгновенная пропуск-кнопка)
     if (!shouldBypass) {
       this.data.cooldowns.lastAnyActionAt = now;
@@ -979,10 +1144,14 @@ class TamagotchiEngine {
 
   setNeeds(partialNeeds) {
     const now = this.now();
-    for (const key of ['satiety', 'hydration', 'mood', 'energy']) {
+    for (const key of ['satiety', 'hydration', 'mood', 'energy', 'cleanliness', 'health']) {
       if (partialNeeds[key] !== undefined) {
         this.data.needs[key] = round1(clamp(partialNeeds[key]));
       }
+    }
+    if (this.data.needs.health !== undefined && this.data.needs.health >= 85) {
+      this.data.sick = false;
+      this.data.sickSinceAt = 0;
     }
     this._recomputeState(now);
     this._saveState();
@@ -1040,7 +1209,16 @@ class TamagotchiEngine {
         : 'Напиши !воскресить.';
       return `💀 ${petName} погиб (${snap.deathReason}). ${rev}`;
     }
-    return `${petName} сейчас: ${stateMeta.label} | Сытость: ${Math.round(needs.satiety)}% | Вода: ${Math.round(needs.hydration)}% | Настроение: ${Math.round(needs.mood)}% | Энергия: ${Math.round(needs.energy)}%`;
+    const parts = [
+      `${petName} сейчас: ${stateMeta.label}`,
+      `Сытость: ${Math.round(needs.satiety)}%`,
+      `Вода: ${Math.round(needs.hydration)}%`,
+      `Настроение: ${Math.round(needs.mood)}%`,
+      `Энергия: ${Math.round(needs.energy)}%`
+    ];
+    if (snap.features?.cleanliness) parts.push(`Чистота: ${Math.round(needs.cleanliness ?? 80)}%`);
+    if (snap.features?.health) parts.push(`Здоровье: ${Math.round(needs.health ?? 100)}%${snap.sick ? ' 🤒' : ''}`);
+    return parts.join(' | ');
   }
 
   getTopChatSummary(limit = 5) {
@@ -1097,6 +1275,12 @@ class TamagotchiEngine {
       deathGrayscale: cfg.death?.grayscale !== false,
       theme: themeInfo.key,
       themeReason: themeInfo.reason,
+      dirty: Boolean(this.data.dirty),
+      sick: Boolean(this.data.sick),
+      features: {
+        cleanliness: Boolean(cfg.pet.features?.cleanliness),
+        health: Boolean(cfg.pet.features?.health)
+      },
       deathDangerRemainingSec,
       reviveRemainingSec,
       careScore: this.data.careScore,

@@ -17,7 +17,9 @@
     { key: 'eating', title: '🍕 Еда', hint: 'Показывается после кормления' },
     { key: 'playing', title: '🎮 Игра', hint: 'Показывается после игры' },
     { key: 'drinking', title: '💧 Вода', hint: 'Показывается после питья' },
-    { key: 'joy', title: '🎁 Радость (подарок)', hint: 'Показывается после подарка' }
+    { key: 'joy', title: '🎁 Радость (подарок)', hint: 'Показывается после подарка' },
+    { key: 'dirty', title: '🧼 Завонял', hint: 'Чистота < 25% (если включена)' },
+    { key: 'sick', title: '🤒 Заболел', hint: 'Болезнь (если включено здоровье)' }
   ];
 
   // Вкладки
@@ -129,9 +131,10 @@
 
   // Ползунки потребностей
   window.addEventListener('pointerup', () => { sliderDragging = false; });
-  for (const key of ['satiety', 'hydration', 'mood', 'energy']) {
+  for (const key of ['satiety', 'hydration', 'mood', 'energy', 'cleanliness', 'health']) {
     const rng = document.getElementById(`rng-${key}`);
     const lbl = document.getElementById(`lbl-${key}`);
+    if (!rng) continue;
     rng.addEventListener('pointerdown', () => { sliderDragging = true; });
     rng.addEventListener('blur', () => { sliderDragging = false; });
     rng.addEventListener('input', () => {
@@ -625,6 +628,9 @@
     document.getElementById('cfg-decay-hydration').value = cfg.pet?.decayPerMinute?.hydration ?? 2.1;
     document.getElementById('cfg-decay-mood').value = cfg.pet?.decayPerMinute?.mood ?? 1.2;
     document.getElementById('cfg-decay-energy').value = cfg.pet?.decayPerMinute?.energy ?? 1.4;
+    document.getElementById('cfg-decay-cleanliness').value = cfg.pet?.decayPerMinute?.cleanliness ?? 1.3;
+    document.getElementById('cfg-feat-cleanliness').checked = Boolean(cfg.pet?.features?.cleanliness);
+    document.getElementById('cfg-feat-health').checked = Boolean(cfg.pet?.features?.health);
 
     // Случайные события
     const reCfg = cfg.pet?.randomEvents || {};
@@ -1041,7 +1047,12 @@
           satiety: Number(document.getElementById('cfg-decay-satiety').value) || 0,
           hydration: Number(document.getElementById('cfg-decay-hydration').value) || 0,
           mood: Number(document.getElementById('cfg-decay-mood').value) || 0,
-          energy: Number(document.getElementById('cfg-decay-energy').value) || 0
+          energy: Number(document.getElementById('cfg-decay-energy').value) || 0,
+          cleanliness: Number(document.getElementById('cfg-decay-cleanliness').value) || 0
+        },
+        features: {
+          cleanliness: document.getElementById('cfg-feat-cleanliness').checked,
+          health: document.getElementById('cfg-feat-health').checked
         },
         randomEventIntervalSec: Math.max(15, Number(document.getElementById('cfg-re-interval').value) || 120),
         randomEventChance: Math.max(0, Math.min(100, Number(document.getElementById('cfg-re-chance').value) || 0)) / 100,
@@ -1251,6 +1262,22 @@
         const val = Math.round(snapshot.needs[key] ?? 0);
         document.getElementById(`rng-${key}`).value = val;
         document.getElementById(`lbl-${key}`).textContent = `${val}%`;
+      }
+      // Доп. показатели: чистота и здоровье
+      const feat = snapshot.features || {};
+      const extraMap = [
+        { key: 'cleanliness', sliderId: 'slider-cleanliness', enabled: Boolean(feat.cleanliness) },
+        { key: 'health', sliderId: 'slider-health', enabled: Boolean(feat.health) }
+      ];
+      for (const ex of extraMap) {
+        const wrap = document.getElementById(ex.sliderId);
+        if (wrap) wrap.classList.toggle('hidden', !ex.enabled);
+        if (!ex.enabled) continue;
+        const val = Math.round(snapshot.needs[ex.key] ?? 0);
+        const rng = document.getElementById(`rng-${ex.key}`);
+        const lbl = document.getElementById(`lbl-${ex.key}`);
+        if (rng) rng.value = val;
+        if (lbl) lbl.textContent = `${val}%`;
       }
     }
 

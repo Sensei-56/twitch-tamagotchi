@@ -39,6 +39,7 @@ const { createApp } = require('../src/server');
 let mainWindow = null;
 let splashWindow = null;
 let splashShownAt = 0;
+let splashPendingStatus = '';
 const SPLASH_MIN_MS = 1800;
 let tray = null;
 let appServer = null;
@@ -93,7 +94,8 @@ function createSplash() {
       frame: false,
       resizable: false,
       movable: true,
-      show: true,
+      // Показываем окно только после первой отрисовки, чтобы не было белой вспышки
+      show: false,
       center: true,
       alwaysOnTop: true,
       skipTaskbar: true,
@@ -101,6 +103,18 @@ function createSplash() {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
     });
     const splashPath = path.join(__dirname, 'splash.html');
+    const showSplash = () => {
+      if (splashWindow && !splashWindow.isDestroyed() && !splashWindow.isVisible()) {
+        splashWindow.show();
+      }
+    };
+    splashWindow.once('ready-to-show', showSplash);
+    splashWindow.webContents.once('did-finish-load', () => {
+      showSplash();
+      if (splashPendingStatus) setSplashStatus(splashPendingStatus);
+    });
+    // Страховка: если окно так и не отрисовалось, показываем его принудительно
+    setTimeout(showSplash, 700);
     splashWindow.loadFile(splashPath, { query: { ver: version } }).catch(() => {});
     splashWindow.on('closed', () => {
       splashWindow = null;
@@ -113,6 +127,7 @@ function createSplash() {
 function setSplashStatus(text) {
   if (!splashWindow || splashWindow.isDestroyed()) return;
   try {
+    splashPendingStatus = text;
     splashWindow.webContents.executeJavaScript(`window.setSplashStatus && window.setSplashStatus(${JSON.stringify(text)})`).catch(() => {});
   } catch {}
 }

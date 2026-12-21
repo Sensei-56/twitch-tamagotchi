@@ -228,13 +228,18 @@
           <p class="help-text">
             Для чтения команд <code>!покормить</code>, <code>!напоить</code>, <code>!поиграть</code>, <code>!спать</code>, <code>!погладить</code> достаточно указать только имя канала и поставить галочку. Токен нужен только если хочешь, чтобы бот писал ответы в чат.
           </p>
-          <p class="help-text">
-            🔗 <strong>Где взять токен бота:</strong>
-            <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener">twitchtokengenerator.com</a> (выбери <em>Custom Scope</em> → <code>chat:read</code>, <code>chat:edit</code>) или
-            <a href="https://twitchtokengenerator.com/quick" target="_blank" rel="noopener">быстрый генератор</a>.
-            Токен также можно получить через своё приложение: <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> → создать приложение → OAuth Redirect URL <code>http://localhost</code> → открыть
-            <code>https://id.twitch.tv/oauth2/authorize?client_id=ВАШ_CLIENT_ID&amp;redirect_uri=http://localhost&amp;response_type=token&amp;scope=chat:read+chat:edit</code> и скопировать <code>access_token</code> из адресной строки.
-          </p>
+          <details class="faq-item spoiler">
+            <summary>🔗 Где взять токен бота (подробная инструкция)</summary>
+            <p>
+              <strong>twitchtokengenerator.com:</strong>
+              <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener">twitchtokengenerator.com</a> (выбери <em>Custom Scope</em> → <code>chat:read</code>, <code>chat:edit</code>) или
+              <a href="https://twitchtokengenerator.com/quick" target="_blank" rel="noopener">быстрый генератор</a>.
+            </p>
+            <p>
+              <strong>Через своё приложение:</strong> <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> → создать приложение → OAuth Redirect URL <code>http://localhost</code> → открыть
+              <code>https://id.twitch.tv/oauth2/authorize?client_id=ВАШ_CLIENT_ID&amp;redirect_uri=http://localhost&amp;response_type=token&amp;scope=chat:read+chat:edit</code> и скопировать <code>access_token</code> из адресной строки.
+            </p>
+          </details>
 
           <h3 class="subhead">Параметры баллов канала (Channel Points):</h3>
           <div class="form-grid">
@@ -248,14 +253,19 @@
             </label>
           </div>
           <p class="help-text">
-            🔗 <strong>Где взять Client ID:</strong> <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> → «Register Your Application» → OAuth Redirect URL <code>http://localhost</code>, Category <em>Chat Bot</em> → скопируй <strong>Client ID</strong>.
-            <br />
             🔑 <strong>Где взять токен:</strong> проще всего нажать кнопку <strong>«Войти через Twitch»</strong> ниже — токен с нужными правами сохранится сам.
-            Вручную: <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener">twitchtokengenerator.com</a> → <em>Custom Scope</em> → отметь <code>channel:read:redemptions</code> и <code>channel:manage:redemptions</code> → <em>Generate Token!</em> (нужен Client ID своего приложения).
-            Либо открой <a href="https://id.twitch.tv/oauth2/authorize?response_type=token&client_id=ВАШ_CLIENT_ID&redirect_uri=http://localhost&scope=channel:read:redemptions+channel:manage:redemptions" target="_blank" rel="noopener">ссылку авторизации</a>, заменив <code>ВАШ_CLIENT_ID</code> на свой Client ID, и скопируй <code>access_token</code> из адресной строки.
-            <br />
             🎁 <strong>Баллы канала через Webhook</strong> (Streamer.bot / SAMMI) вообще не требуют токена — см. блок ниже.
           </p>
+          <details class="faq-item spoiler">
+            <summary>🔗 Где взять Client ID и токен вручную (подробная инструкция)</summary>
+            <p>
+              <strong>Client ID:</strong> <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> → «Register Your Application» → OAuth Redirect URL <code>http://localhost</code>, Category <em>Chat Bot</em> → скопируй <strong>Client ID</strong>.
+            </p>
+            <p>
+              <strong>Токен вручную:</strong> <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener">twitchtokengenerator.com</a> → <em>Custom Scope</em> → отметь <code>channel:read:redemptions</code> и <code>channel:manage:redemptions</code> → <em>Generate Token!</em> (нужен Client ID своего приложения).
+              Либо открой <a href="https://id.twitch.tv/oauth2/authorize?response_type=token&client_id=ВАШ_CLIENT_ID&redirect_uri=http://localhost&scope=channel:read:redemptions+channel:manage:redemptions" target="_blank" rel="noopener">ссылку авторизации</a>, заменив <code>ВАШ_CLIENT_ID</code> на свой Client ID, и скопируй <code>access_token</code> из адресной строки.
+            </p>
+          </details>
 
           <div class="diag-box">
             <div class="diag-head">

@@ -183,6 +183,23 @@ test('custom random events can be added, edited and triggered', () => {
   assert.ok(engine.getSnapshot().needs.mood >= before);
 });
 
+test('action slot is set on feed and expires after actionSlotSec', () => {
+  const { engine, cfg, advanceMs } = makeEngine();
+  cfg.overlay.actionSlotSec = 5;
+  engine.setNeeds({ satiety: 50, hydration: 50, mood: 50, energy: 50 });
+  const res = engine.performAction({ action: 'feed', user: 'Tester', bypassCooldown: true });
+  assert.equal(res.ok, true);
+  assert.equal(engine.getSnapshot().actionSlot, 'eating');
+
+  advanceMs(6000);
+  assert.equal(engine.getSnapshot().actionSlot, null);
+
+  // Отключённый слот не показывается
+  cfg.overlay.disabledSlots = ['eating'];
+  engine.performAction({ action: 'feed', user: 'Tester', bypassCooldown: true });
+  assert.equal(engine.getSnapshot().actionSlot, null);
+});
+
 test('IRC parser extracts display-name and PRIVMSG command text', () => {
   const parsed = parseIrcLine('@badge-info=;color=#9147FF;display-name=CoolViewer :coolviewer!coolviewer@coolviewer.tmi.twitch.tv PRIVMSG #mychannel :!покормить');
   assert.equal(parsed.command, 'PRIVMSG');

@@ -12,7 +12,11 @@
     { key: 'happy', title: 'Счастлив', hint: 'Все потребности ≥ 70%' },
     { key: 'normal', title: 'Обычный', hint: 'Базовое спокойное состояние' },
     { key: 'bad', title: 'Плохо', hint: 'Есть потребность < 35%' },
-    { key: 'critical', title: 'Спит / Критично', hint: 'Сон или истощение ≤ 15%' }
+    { key: 'critical', title: 'Спит / Критично', hint: 'Сон или истощение ≤ 15%' },
+    { key: 'dead', title: '💀 Смерть', hint: 'Питомец погиб' },
+    { key: 'eating', title: '🍕 Еда', hint: 'Показывается после кормления' },
+    { key: 'playing', title: '🎮 Игра', hint: 'Показывается после игры' },
+    { key: 'drinking', title: '💧 Вода', hint: 'Показывается после питья' }
   ];
 
   // Вкладки
@@ -377,6 +381,10 @@
           <strong>${info.title}</strong>
           <div class="muted">${info.hint}</div>
         </div>
+        <label class="check-inline slot-toggle">
+          <input type="checkbox" class="slot-enabled" />
+          <span>Слот включён</span>
+        </label>
         <div class="slot-preview"></div>
         <div class="muted slot-file-info"></div>
         <div class="slot-actions">
@@ -422,9 +430,34 @@
         info,
         preview: card.querySelector('.slot-preview'),
         fileInfo: card.querySelector('.slot-file-info'),
-        delBtn
+        delBtn,
+        toggle: card.querySelector('.slot-enabled')
       });
       grid.appendChild(card);
+      const toggleEl = card.querySelector('.slot-enabled');
+      if (toggleEl) {
+        toggleEl.addEventListener('change', () => saveSlotToggle(info.key, toggleEl.checked));
+      }
+    }
+  }
+
+  function renderSlotToggles() {
+    const disabled = new Set(Array.isArray(appData?.config?.overlay?.disabledSlots) ? appData.config.overlay.disabledSlots : []);
+    for (const [key, els] of slotElements.entries()) {
+      if (!els.toggle) continue;
+      els.toggle.checked = !disabled.has(key);
+    }
+  }
+
+  async function saveSlotToggle(key, enabled) {
+    const cfg = appData.config.overlay;
+    const disabled = new Set(Array.isArray(cfg.disabledSlots) ? cfg.disabledSlots : []);
+    if (enabled) disabled.delete(key);
+    else disabled.add(key);
+    const res = await postJson('/api/config', { overlay: { disabledSlots: [...disabled] } });
+    if (res.ok && res.payload?.config?.overlay) {
+      appData.config.overlay.disabledSlots = res.payload.config.overlay.disabledSlots || [];
+      showBoxFeedback('slots-feedback', enabled ? `✅ Слот «${key}» включён` : `⏸ Слот «${key}» отключён (в оверлее не используется)`);
     }
   }
 
@@ -439,6 +472,7 @@
 
   function renderSlots(assets) {
     initSlotsOnce();
+    renderSlotToggles();
     const json = JSON.stringify(assets || {});
     if (json === lastAssetsJson) return;
     lastAssetsJson = json;
@@ -747,13 +781,20 @@
     document.getElementById('cfg-death-autorevive').value = cfg.death?.autoReviveSec ?? 0;
     document.getElementById('cfg-death-revivepct').value = cfg.death?.reviveNeedsPercent ?? 55;
     document.getElementById('cfg-cmd-revive').value = (cfg.commands?.revive || ['!воскресить']).join(', ');
+    document.getElementById('cfg-death-phrase').value = cfg.death?.phrase ?? 'ты же можешь меня спасти, правда?';
+    document.getElementById('cfg-death-grayscale').checked = cfg.death?.grayscale !== false;
 
     document.getElementById('cfg-ov-compact').checked = Boolean(cfg.overlay?.compactMode);
     document.getElementById('cfg-ov-feed').checked = cfg.overlay?.showFeed !== false;
     document.getElementById('cfg-ov-cmds').checked = cfg.overlay?.showCommands !== false;
     document.getElementById('cfg-ov-cds').checked = cfg.overlay?.showCooldowns !== false;
-    document.getElementById('cfg-ov-newyear').checked = Boolean(cfg.overlay?.newYearTheme);
-    applyDashNewYear(Boolean(cfg.overlay?.newYearTheme));
+    document.getElementById('cfg-ov-actionslot').value = cfg.overlay?.actionSlotSec ?? 5;
+    document.getElementById('cfg-ov-thememode').value = cfg.overlay?.themeMode || 'auto';
+    document.getElementById('cfg-ov-theme').value = cfg.overlay?.theme || 'newyear';
+    document.getElementById('cfg-pet-birthday').value = cfg.pet?.birthday || '';
+    // Тема для панели: из снапшота (учитывает авто/ручной режим)
+    const dashTheme = data.snapshot?.theme || (cfg.overlay?.themeMode === 'manual' ? cfg.overlay?.theme : null);
+    applyDashNewYear(dashTheme);
   }
 
   // Пометка формы как редактируемой при вводе
@@ -984,6 +1025,15 @@
     await postJson('/api/config', {
       pet: {
         name: document.getElementById('cfg-pet-name').value.trim() || 'Пиксель',
+        birthday: (() => {
+          const raw = document.getElementById('cfg-pet-birthday').value.trim();
+          const m = raw.match(/^(\d{1,2})-(\d{1,2})$/);
+          if (!m) return '';
+          const mm = Number(m[1]);
+          const dd = Number(m[2]);
+          if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return '';
+          return `${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+        })(),
         decayPerMinute: {
           satiety: Number(document.getElementById('cfg-decay-satiety').value) || 0,
           hydration: Number(document.getElementById('cfg-decay-hydration').value) || 0,
@@ -1030,7 +1080,9 @@
         criticalThreshold: Math.max(0, Math.min(20, Number(document.getElementById('cfg-death-threshold').value) || 0)),
         gracePeriodSec: Math.max(0, Number(document.getElementById('cfg-death-grace').value) || 0),
         autoReviveSec: Math.max(0, Number(document.getElementById('cfg-death-autorevive').value) || 0),
-        reviveNeedsPercent: Math.max(10, Math.min(100, Number(document.getElementById('cfg-death-revivepct').value) || 55))
+        reviveNeedsPercent: Math.max(10, Math.min(100, Number(document.getElementById('cfg-death-revivepct').value) || 55)),
+        phrase: document.getElementById('cfg-death-phrase').value.trim().slice(0, 160),
+        grayscale: document.getElementById('cfg-death-grayscale').checked
       },
       cooldowns: {
         globalAnyActionSec: Math.max(0, Number(document.getElementById('cfg-cd-global').value) || 0),
@@ -1044,7 +1096,9 @@
         showFeed: document.getElementById('cfg-ov-feed').checked,
         showCommands: document.getElementById('cfg-ov-cmds').checked,
         showCooldowns: document.getElementById('cfg-ov-cds').checked,
-        newYearTheme: document.getElementById('cfg-ov-newyear').checked
+        actionSlotSec: Math.max(1, Math.min(60, Number(document.getElementById('cfg-ov-actionslot').value) || 5)),
+        themeMode: document.getElementById('cfg-ov-thememode').value,
+        theme: document.getElementById('cfg-ov-theme').value
       }
     });
     configDirty = false;
@@ -1239,8 +1293,12 @@
   let dashGarlandEl = null;
   let dashSnowEl = null;
   function applyDashNewYear(enabled) {
-    document.body.classList.toggle('newyear-theme', Boolean(enabled));
-    if (enabled) {
+    const themeKey = typeof enabled === 'string' ? enabled : (enabled ? 'newyear' : null);
+    document.body.className = document.body.className.split(' ').filter((c) => !c.startsWith('theme-')).join(' ');
+    if (themeKey) document.body.classList.add(`theme-${themeKey}`);
+    const isNewYear = themeKey === 'newyear';
+    document.body.classList.toggle('newyear-theme', isNewYear);
+    if (isNewYear) {
       if (!dashGarlandEl) {
         dashGarlandEl = document.createElement('div');
         dashGarlandEl.className = 'dash-garland';

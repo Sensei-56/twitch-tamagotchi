@@ -6,6 +6,7 @@ const {
   ROOT_DIR,
   ASSETS_STATES_DIR,
   STATE_KEYS,
+  BASE_STATE_KEYS,
   ALLOWED_IMAGE_EXTS,
   deepMerge,
   loadConfig,
@@ -689,7 +690,7 @@ function createApp(options = {}) {
     }
 
     // API: загрузка / удаление кастомных изображений состояний
-    const assetMatch = pathname.match(/^\/api\/assets\/(happy|normal|bad|critical)$/);
+    const assetMatch = pathname.match(new RegExp(`^/api/assets/(${STATE_KEYS.join('|')})$`));
     if (assetMatch) {
       const stateKey = assetMatch[1];
 

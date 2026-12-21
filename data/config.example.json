@@ -27,14 +27,17 @@
         "amb_sneeze": 1
       },
       "custom": []
-    }
+    },
+    "birthday": ""
   },
   "death": {
     "enabled": true,
     "criticalThreshold": 0,
     "gracePeriodSec": 90,
     "autoReviveSec": 0,
-    "reviveNeedsPercent": 55
+    "reviveNeedsPercent": 55,
+    "phrase": "ты же можешь меня спасти, правда?",
+    "grayscale": true
   },
   "cooldowns": {
     "globalAnyActionSec": 3,
@@ -131,7 +134,10 @@
     "showCommands": true,
     "showCooldowns": true,
     "compactMode": false,
-    "theme": "dark",
-    "newYearTheme": false
+    "theme": "newyear",
+    "newYearTheme": false,
+    "themeMode": "auto",
+    "disabledSlots": [],
+    "actionSlotSec": 5
   }
 }

@@ -702,6 +702,16 @@ body.newyear-theme .panel {
   user-select: none;
 }
 
+/* Праздничные темы панели (кроме новой годовой) */
+body.theme-birthday { background: radial-gradient(circle at 12% 0%, rgba(236, 72, 153, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(250, 204, 21, 0.16), transparent 42%), var(--bg); }
+body.theme-birthday .topbar { background: linear-gradient(90deg, rgba(236, 72, 153, 0.22), rgba(250, 204, 21, 0.12)), var(--panel); border-bottom: 2px solid rgba(244, 114, 182, 0.4); }
+body.theme-halloween { background: radial-gradient(circle at 12% 0%, rgba(249, 115, 22, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(124, 58, 237, 0.18), transparent 42%), var(--bg); }
+body.theme-halloween .topbar { background: linear-gradient(90deg, rgba(249, 115, 22, 0.22), rgba(124, 58, 237, 0.16)), var(--panel); border-bottom: 2px solid rgba(249, 115, 22, 0.4); }
+body.theme-valentine { background: radial-gradient(circle at 12% 0%, rgba(244, 63, 94, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(251, 113, 133, 0.16), transparent 42%), var(--bg); }
+body.theme-valentine .topbar { background: linear-gradient(90deg, rgba(244, 63, 94, 0.22), rgba(251, 113, 133, 0.14)), var(--panel); border-bottom: 2px solid rgba(244, 63, 94, 0.4); }
+body.theme-march8 { background: radial-gradient(circle at 12% 0%, rgba(244, 114, 182, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(52, 211, 153, 0.16), transparent 42%), var(--bg); }
+body.theme-march8 .topbar { background: linear-gradient(90deg, rgba(244, 114, 182, 0.22), rgba(52, 211, 153, 0.14)), var(--panel); border-bottom: 2px solid rgba(244, 114, 182, 0.4); }
+
 @keyframes dash-snow-fall {
   0% { transform: translateY(0) translateX(0) rotate(0deg); }
   50% { transform: translateY(55vh) translateX(18px) rotate(180deg); }

@@ -11,7 +11,9 @@ const ASSETS_STATES_DIR = process.env.TAMAGOCHI_ASSETS_DIR
   : path.join(ROOT_DIR, 'assets', 'states');
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
-const STATE_KEYS = ['happy', 'normal', 'bad', 'critical'];
+// Базовые слоты состояний + слоты событий (смерть, еда, игра, вода)
+const STATE_KEYS = ['happy', 'normal', 'bad', 'critical', 'dead', 'eating', 'playing', 'drinking'];
+const BASE_STATE_KEYS = ['happy', 'normal', 'bad', 'critical'];
 const ALLOWED_IMAGE_EXTS = ['.png', '.gif', '.webp', '.jpg', '.jpeg', '.svg'];
 
 const DEFAULT_CONFIG = {
@@ -50,7 +52,9 @@ const DEFAULT_CONFIG = {
       },
       // Пользовательские события (можно редактировать и добавлять в панели)
       custom: []
-    }
+    },
+    // Дата рождения питомца (MM-DD) для праздничной приколюшки «День рождения»
+    birthday: ''
   },
   death: {
     // Включена ли смерть питомца при долгом критическом истощении
@@ -62,7 +66,11 @@ const DEFAULT_CONFIG = {
     // Через сколько секунд питомец автоматически возрождается (0 = только вручную или !воскресить)
     autoReviveSec: 0,
     // Восстанавливаемый уровень потребностей после воскрешения (%)
-    reviveNeedsPercent: 55
+    reviveNeedsPercent: 55,
+    // Кастомная фраза питомца при смерти (вместо параметров на оверлее)
+    phrase: 'ты же можешь меня спасти, правда?',
+    // Делать карточку оверлея чёрно-белой при смерти
+    grayscale: true
   },
   cooldowns: {
     // Общий анти-флуд между любыми командами (сек)
@@ -138,7 +146,14 @@ const DEFAULT_CONFIG = {
     showCooldowns: true,
     compactMode: false,
     theme: 'dark',
-    newYearTheme: false
+    newYearTheme: false,
+    // Отключённые слоты (не используются в оверлее)
+    disabledSlots: [],
+    // Сколько секунд показывать слот действия (еда/игра/вода)
+    actionSlotSec: 5,
+    // Праздничная тема: auto — по дате, manual — выбранная вручную, off — без темы
+    themeMode: 'auto',
+    theme: 'newyear'
   }
 };
 
@@ -220,6 +235,7 @@ module.exports = {
   ASSETS_STATES_DIR,
   CONFIG_PATH,
   STATE_KEYS,
+  BASE_STATE_KEYS,
   ALLOWED_IMAGE_EXTS,
   DEFAULT_CONFIG,
   ensureDirectories,

@@ -11,6 +11,8 @@
   const deathsBadgeEl = document.getElementById('deaths-badge');
   const petDeathsEl = document.getElementById('pet-deaths');
   const deathBannerEl = document.getElementById('death-banner');
+  const deathPhraseEl = document.getElementById('death-phrase');
+  const needsGridEl = document.querySelector('.needs-grid');
   const stageEl = document.getElementById('pet-stage');
   const spriteEl = document.getElementById('pet-sprite');
   const placeholderEl = document.getElementById('pet-placeholder');
@@ -76,7 +78,11 @@
     happy: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#34d399" fill-opacity="0.22" stroke="#6ee7b7" stroke-width="3"/><path d="M26 36 Q30 30 34 36" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round"/><path d="M46 36 Q50 30 54 36" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round"/><path d="M29 48 Q40 58 51 48" stroke="#ecfdf5" stroke-width="3.2" stroke-linecap="round"/><path d="M18 22 L22 14 L26 22 M54 22 L58 14 L62 22" stroke="#6ee7b7" stroke-width="2.5" stroke-linecap="round"/></svg>`,
     normal: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#60a5fa" fill-opacity="0.2" stroke="#93c5fd" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#eff6ff"/><circle cx="50" cy="37" r="3.2" fill="#eff6ff"/><path d="M32 50 Q40 53 48 50" stroke="#eff6ff" stroke-width="3" stroke-linecap="round"/></svg>`,
     bad: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#fbbf24" fill-opacity="0.2" stroke="#fde68a" stroke-width="3"/><path d="M26 39 L34 35" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/><path d="M54 39 L46 35" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/><path d="M31 53 Q40 46 49 53" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/></svg>`,
-    critical: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#f87171" fill-opacity="0.22" stroke="#fca5a5" stroke-width="3"/><path d="M25 38 H34 M46 38 H55" stroke="#fee2e2" stroke-width="3" stroke-linecap="round"/><ellipse cx="40" cy="52" rx="5" ry="3.5" stroke="#fee2e2" stroke-width="2.5"/></svg>`
+    critical: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#f87171" fill-opacity="0.22" stroke="#fca5a5" stroke-width="3"/><path d="M25 38 H34 M46 38 H55" stroke="#fee2e2" stroke-width="3" stroke-linecap="round"/><ellipse cx="40" cy="52" rx="5" ry="3.5" stroke="#fee2e2" stroke-width="2.5"/></svg>`,
+    dead: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#9ca3af" fill-opacity="0.22" stroke="#d1d5db" stroke-width="3"/><path d="M26 34 L34 42 M34 34 L26 42 M46 34 L54 42 M54 34 L46 42" stroke="#e5e7eb" stroke-width="3" stroke-linecap="round"/><path d="M32 54 Q40 50 48 54" stroke="#e5e7eb" stroke-width="3" stroke-linecap="round"/></svg>`,
+    eating: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#fb923c" fill-opacity="0.2" stroke="#fdba74" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#fff7ed"/><circle cx="50" cy="37" r="3.2" fill="#fff7ed"/><path d="M28 50 Q40 62 52 50" stroke="#fff7ed" stroke-width="3.2" stroke-linecap="round"/><path d="M60 16 L68 24 M66 14 L72 20" stroke="#fdba74" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+    playing: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#a78bfa" fill-opacity="0.22" stroke="#c4b5fd" stroke-width="3"/><path d="M26 38 Q30 32 34 38" stroke="#f5f3ff" stroke-width="3" stroke-linecap="round"/><path d="M46 38 Q50 32 54 38" stroke="#f5f3ff" stroke-width="3" stroke-linecap="round"/><path d="M28 48 Q40 60 52 48" stroke="#f5f3ff" stroke-width="3.2" stroke-linecap="round"/><circle cx="66" cy="20" r="6" stroke="#c4b5fd" stroke-width="2.5"/></svg>`,
+    drinking: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#38bdf8" fill-opacity="0.22" stroke="#7dd3fc" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#f0f9ff"/><circle cx="50" cy="37" r="3.2" fill="#f0f9ff"/><path d="M31 50 Q40 57 49 50" stroke="#f0f9ff" stroke-width="3" stroke-linecap="round"/><path d="M62 14 Q66 20 62 24 Q58 20 62 14" fill="#7dd3fc"/></svg>`,
   };
 
   let lastSeenLogId = null;
@@ -123,12 +129,23 @@
     if (!snapshot) return;
 
     const stateKey = snapshot.state || 'normal';
-    const newYear = Boolean(config?.overlay?.newYearTheme);
-    root.className = `overlay-card state-${stateKey}${snapshot.isDead ? ' is-dead' : ''}${config?.overlay?.compactMode ? ' compact' : ''}${newYear ? ' newyear' : ''}`;
+    const theme = snapshot.theme || (config?.overlay?.newYearTheme ? 'newyear' : null);
+    const newYear = theme === 'newyear';
+    const deathGray = snapshot.isDead && snapshot.deathGrayscale !== false;
+    const themeClass = theme ? ` theme-${theme}` : '';
+    root.className = `overlay-card state-${stateKey}${snapshot.isDead ? ' is-dead' : ''}${deathGray ? ' grayscale-death' : ''}${config?.overlay?.compactMode ? ' compact' : ''}${newYear ? ' newyear' : ''}${themeClass}`;
+    document.body.className = document.body.className.split(' ').filter((c) => !c.startsWith('theme-')).join(' ');
+    if (theme) document.body.classList.add(`theme-${theme}`);
     document.body.classList.toggle('newyear-theme', newYear);
     const garlandEl = document.getElementById('garland');
     if (garlandEl) garlandEl.classList.toggle('hidden', !newYear);
     ensureSnow(newYear);
+    const themeBadge = document.getElementById('theme-badge');
+    if (themeBadge) {
+      const labels = { newyear: '🎄 Новый год', birthday: '🎂 День рождения!', halloween: '🎃 Хэллоуин', valentine: '💖 14 февраля', march8: '🌷 8 Марта' };
+      themeBadge.textContent = labels[theme] || '';
+      themeBadge.classList.toggle('hidden', !theme || !labels[theme]);
+    }
 
     petNameEl.textContent = snapshot.petName || 'Питомец';
     statePillEl.textContent = snapshot.isDead ? '💀 Погиб' : (snapshot.stateMeta?.label || stateKey);
@@ -137,6 +154,19 @@
     petDeathsEl.textContent = snapshot.deaths ?? 0;
     stateDetailEl.textContent = snapshot.stateDetail || '';
     sleepZzzEl.classList.toggle('hidden', !snapshot.isSleeping || snapshot.isDead);
+
+    // При смерти вместо шкал потребностей — кастомная фраза питомца
+    if (deathPhraseEl) {
+      const phrase = String(snapshot.deathPhrase || '').trim();
+      if (snapshot.isDead && phrase) {
+        deathPhraseEl.textContent = phrase;
+        deathPhraseEl.classList.remove('hidden');
+        if (needsGridEl) needsGridEl.classList.add('hidden');
+      } else {
+        deathPhraseEl.classList.add('hidden');
+        if (needsGridEl) needsGridEl.classList.remove('hidden');
+      }
+    }
 
     if (snapshot.isDead) {
       const reviveCmd = config?.commands?.revive?.[0] || '!воскресить';
@@ -152,7 +182,12 @@
     }
 
     // Слот изображения или заглушка
-    const asset = assets?.[stateKey];
+    const disabledSlots = new Set(Array.isArray(config?.overlay?.disabledSlots) ? config.overlay.disabledSlots : []);
+    let slotKey = stateKey;
+    if (snapshot.isDead && !disabledSlots.has('dead')) slotKey = 'dead';
+    else if (snapshot.actionSlot && !disabledSlots.has(snapshot.actionSlot)) slotKey = snapshot.actionSlot;
+    if (disabledSlots.has(slotKey)) slotKey = 'normal';
+    const asset = assets?.[slotKey];
     if (asset && asset.url) {
       if (spriteEl.getAttribute('src') !== asset.url) {
         spriteEl.src = asset.url;
@@ -162,8 +197,8 @@
     } else {
       spriteEl.classList.add('hidden');
       placeholderEl.classList.remove('hidden');
-      placeholderSvgEl.innerHTML = PLACEHOLDER_SVGS[stateKey] || PLACEHOLDER_SVGS.normal;
-      placeholderTagEl.textContent = `Слот: ${stateKey}.* (${snapshot.stateMeta?.label || stateKey})`;
+      placeholderSvgEl.innerHTML = PLACEHOLDER_SVGS[slotKey] || PLACEHOLDER_SVGS[stateKey] || PLACEHOLDER_SVGS.normal;
+      placeholderTagEl.textContent = `Слот: ${slotKey}.* (${snapshot.stateMeta?.label || stateKey})`;
     }
 
     // 4 потребности

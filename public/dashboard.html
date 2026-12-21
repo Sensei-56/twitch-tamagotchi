@@ -157,11 +157,12 @@
       <div id="tab-sprites" class="tab-pane">
         <div class="panel">
           <div class="panel-head">
-            <h2>Визуальные слоты для 4 состояний</h2>
+            <h2>Визуальные слоты (состояния и события)</h2>
             <button id="btn-refresh-slots" type="button" class="btn btn-small btn-secondary">🔄 Обновить из папки</button>
           </div>
           <p class="help-text">
             Загрузи свои PNG, GIF, WebP или SVG прямо сюда (кнопкой или перетащи файл на карточку) — они сохранятся в папку <code>assets/states/</code> и мгновенно появятся здесь и в оверлее OBS.
+            Слоты «Еда», «Игра» и «Вода» показываются на несколько секунд после действия (длительность — в настройках оверлея), «Смерть» — пока питомец погиб. Ненужные слоты можно отключить галочкой «Слот включён» — тогда они не используются в оверлее.
           </p>
           <div id="slots-feedback" class="feedback hidden" style="margin-bottom:12px;"></div>
           <div id="slots-grid" class="slots-grid"></div>
@@ -421,6 +422,14 @@
               <span>Команды воскрешения в чате (через запятую):</span>
               <input type="text" id="cfg-cmd-revive" placeholder="!воскресить, !оживить" />
             </label>
+            <label class="span-2">
+              <span>Фраза питомца при смерти (показывается в оверлее вместо шкал):</span>
+              <input type="text" id="cfg-death-phrase" maxlength="160" placeholder="ты же можешь меня спасти, правда?" />
+            </label>
+            <label class="check-inline span-2">
+              <input type="checkbox" id="cfg-death-grayscale" />
+              <span>Чёрно-белая карточка оверлея при смерти</span>
+            </label>
           </div>
 
           <h3 class="subhead">Настройки отображения оверлея OBS:</h3>
@@ -429,7 +438,34 @@
             <label class="check-inline"><input type="checkbox" id="cfg-ov-feed" /><span>Показывать мини-ленту</span></label>
             <label class="check-inline"><input type="checkbox" id="cfg-ov-cmds" /><span>Показывать команды</span></label>
             <label class="check-inline"><input type="checkbox" id="cfg-ov-cds" /><span>Показывать таймер откатов</span></label>
-            <label class="check-inline"><input type="checkbox" id="cfg-ov-newyear" /><span>🎄 Новогоднее оформление (снег и гирлянда)</span></label>
+          </div>
+          <div class="form-grid" style="margin-top:10px;">
+            <label>
+              <span>Длительность показа слота действия (еда/игра/вода, сек):</span>
+              <input type="number" min="1" max="60" id="cfg-ov-actionslot" />
+            </label>
+            <label>
+              <span>Праздничная тема:</span>
+              <select id="cfg-ov-thememode">
+                <option value="auto">Авто по дате (НГ: 1 дек – 31 янв, 14 фев, 8 мар, 31 окт, день рождения)</option>
+                <option value="manual">Выбрать вручную</option>
+                <option value="off">Выключена</option>
+              </select>
+            </label>
+            <label>
+              <span>Тема вручную:</span>
+              <select id="cfg-ov-theme">
+                <option value="newyear">🎄 Новый год</option>
+                <option value="birthday">🎂 День рождения</option>
+                <option value="halloween">🎃 Хэллоуин</option>
+                <option value="valentine">💖 14 февраля</option>
+                <option value="march8">🌷 8 Марта</option>
+              </select>
+            </label>
+            <label>
+              <span>🎂 Дата рождения питомца (ММ-ДД, для авто-темы):</span>
+              <input type="text" id="cfg-pet-birthday" placeholder="например, 03-15" maxlength="5" />
+            </label>
           </div>
 
           <div class="form-actions">

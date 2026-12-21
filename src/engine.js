@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DATA_DIR, ensureDirectories } = require('./config');
+const { resolveActiveTheme } = require('./holidays');
 
 const STATE_PATH = path.join(DATA_DIR, 'state.json');
 
@@ -305,6 +306,7 @@ function createInitialState(now = Date.now()) {
     stateDetail: 'Счастлив и бодр',
     harmony: true,
     sleepingUntil: 0,
+    actionSlot: null,
     isDead: false,
     diedAt: 0,
     deathReason: '',
@@ -393,6 +395,17 @@ class TamagotchiEngine {
 
   _isSleeping(now) {
     return !this.data.isDead && this.data.sleepingUntil > now;
+  }
+
+  _getActiveActionSlot(now = this.now()) {
+    const cfg = this.getConfig();
+    if (this.data.isDead) return null;
+    const disabled = new Set(Array.isArray(cfg.overlay?.disabledSlots) ? cfg.overlay.disabledSlots : []);
+    const active = this.data.actionSlot;
+    if (!active || !active.key) return null;
+    if (disabled.has(active.key)) return null;
+    if (now >= active.until) return null;
+    return active.key;
   }
 
   _getDeathReason() {
@@ -878,6 +891,14 @@ class TamagotchiEngine {
       .replace(/\{user\}/g, displayUser)
       .replace(/\{pet\}/g, cfg.pet.name);
 
+    // Временный слот действия (еда / игра / вода)
+    const slotByAction = { feed: 'eating', play: 'playing', drink: 'drinking' };
+    const actionSlotKey = slotByAction[action];
+    if (actionSlotKey) {
+      const sec = Math.max(1, Number(cfg.overlay?.actionSlotSec) || 5);
+      this.data.actionSlot = { key: actionSlotKey, until: now + sec * 1000 };
+    }
+
     const logEntry = {
       kind: 'action',
       action,
@@ -973,6 +994,7 @@ class TamagotchiEngine {
   getSnapshot(now = this.now()) {
     const cfg = this.getConfig();
     this._recomputeState(now);
+    const themeInfo = resolveActiveTheme(cfg.overlay || {}, cfg.pet || {}, new Date(now));
 
     const cooldowns = {};
     for (const actionKey of Object.keys(ACTION_META)) {
@@ -1005,11 +1027,16 @@ class TamagotchiEngine {
       stateDetail: this.data.stateDetail,
       harmony: this.data.harmony,
       isSleeping: this._isSleeping(now),
+      actionSlot: this._getActiveActionSlot(now),
       sleepingRemainingSec: Math.max(0, Math.ceil((this.data.sleepingUntil - now) / 1000)),
       isDead: this.data.isDead,
       deathReason: this.data.deathReason,
       deaths: this.data.deaths || 0,
       deathEnabled: Boolean(cfg.death?.enabled),
+      deathPhrase: cfg.death?.phrase || '',
+      deathGrayscale: cfg.death?.grayscale !== false,
+      theme: themeInfo.key,
+      themeReason: themeInfo.reason,
       deathDangerRemainingSec,
       reviveRemainingSec,
       careScore: this.data.careScore,

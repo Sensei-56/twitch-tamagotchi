@@ -520,14 +520,20 @@ body.theme-march8 .theme-badge {
 }
 
 .speech-bubble {
-  position: relative;
-  margin-bottom: 10px;
+  /* Всплывающий бабл поверх карточки: не участвует в потоке и не сдвигает питомца */
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 30;
+  margin-bottom: 0;
   padding: 9px 11px;
   border-radius: 12px;
   background: rgba(30, 34, 52, 0.96);
   border: 1px solid rgba(145, 71, 255, 0.6);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
   animation: fadeSlideIn 0.28s ease;
+  pointer-events: none;
 }
 
 .speech-bubble.rarity-crit {

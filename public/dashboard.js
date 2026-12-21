@@ -1488,4 +1488,261 @@
   setTimeout(() => {
     if (appData) renderAppVersion();
   }, 800);
+
+  // ===== Поиск по панели с подсказками =====
+  const NAV_TABS = {
+    simulator: '🧪 Тест без стрима',
+    sprites: '🖼️ Слоты (4 состояния)',
+    twitch: '📡 Twitch (Чат + Баллы)',
+    balance: '⚙️ Экономика и Откаты',
+    faq: '❓ FAQ и обновления'
+  };
+
+  // Ключевые слова-синонимы, чтобы находить разделы по-простому
+  const NAV_ALIASES = {
+    simulator: 'симулятор чат команды тест без стрима награды баллы лента событий топ лидеры',
+    sprites: 'слоты спрайты картинки состояния загрузка',
+    twitch: 'twitch твич чат баллы channel points токен client id награды синхронизация webhook',
+    balance: 'экономика откаты кулдаун потребности голод жажда настроение энергия чистота здоровье события смерть воскрешение оверлей тема',
+    faq: 'faq вопросы обновления версия помощь'
+  };
+
+  function buildNavIndex() {
+    const items = [];
+    const add = (tab, title, sub, selector, extra) => {
+      items.push({ tab, title, sub, selector, ...extra });
+    };
+
+    for (const [tab, tabTitle] of Object.entries(NAV_TABS)) {
+      add(tab, tabTitle, 'Вкладка', `#tab-${tab}`, { kind: 'tab', aliases: NAV_ALIASES[tab] || '' });
+    }
+
+    document.querySelectorAll('.tab-pane').forEach((pane) => {
+      const tab = pane.id.replace(/^tab-/, '');
+      const tabTitle = NAV_TABS[tab] || tab;
+      pane.querySelectorAll('h2').forEach((h) => {
+        add(tab, h.textContent.trim(), tabTitle, `#${pane.id} h2`, { kind: 'heading' });
+      });
+      pane.querySelectorAll('h3.subhead').forEach((h) => {
+        add(tab, h.textContent.trim(), tabTitle, `#${pane.id} h3.subhead`, { kind: 'heading' });
+      });
+      pane.querySelectorAll('details.faq-item:not(.spoiler) summary').forEach((s) => {
+        const text = s.textContent.trim();
+        add(tab, text, 'Частые вопросы', `#${pane.id} details.faq-item`, { kind: 'faq', summaryText: text });
+      });
+      pane.querySelectorAll('details.spoiler summary').forEach((s) => {
+        const text = s.textContent.trim();
+        add(tab, text, tabTitle, `#${pane.id} details.spoiler`, { kind: 'spoiler', summaryText: text });
+      });
+    });
+
+    // Поля настроек (по подписи label)
+    const fieldRoots = document.querySelectorAll('.form-grid label, .slider-row, .checks-row label');
+    fieldRoots.forEach((label) => {
+      const input = label.querySelector('input, select');
+      if (!input || !input.id) return;
+      const span = label.querySelector('span');
+      const text = (span ? span.textContent : label.textContent).replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      const pane = label.closest('.tab-pane');
+      const tab = pane ? pane.id.replace(/^tab-/, '') : '';
+      if (!tab) return;
+      add(tab, text, NAV_TABS[tab] || tab, `#${input.id}`, { kind: 'field' });
+    });
+
+    // Убираем возможные дубли (одинаковый заголовок на одной вкладке)
+    const seen = new Set();
+    return items.filter((it) => {
+      const key = `${it.tab}|${normNav(it.title)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  let navIndex = [];
+  const navInput = document.getElementById('nav-search-input');
+  const navResults = document.getElementById('nav-search-results');
+  let navActive = -1;
+  let navMatches = [];
+
+  function normNav(s) {
+    return String(s || '').toLowerCase().replace(/ё/g, 'е').trim();
+  }
+
+  function filterNav(query) {
+    const q = normNav(query);
+    if (!q) return [];
+    const words = q.split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const item of navIndex) {
+      const hay = normNav(`${item.title} ${item.sub} ${item.aliases || ''}`);
+      let score = 0;
+      let ok = true;
+      for (const w of words) {
+        if (hay.includes(w)) {
+          score += item.title.toLowerCase().includes(w) ? 3 : 1;
+        } else {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        if (normNav(item.title).startsWith(q)) score += 2;
+        scored.push({ item, score });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 12).map((s) => s.item);
+  }
+
+  function renderNavResults() {
+    if (!navResults) return;
+    navResults.innerHTML = '';
+    if (!navInput.value.trim()) {
+      navResults.classList.add('hidden');
+      return;
+    }
+    if (!navMatches.length) {
+      const empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = 'Ничего не найдено — попробуй другое слово';
+      navResults.appendChild(empty);
+      navResults.classList.remove('hidden');
+      return;
+    }
+    navMatches.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = `search-item${idx === navActive ? ' active' : ''}`;
+      row.setAttribute('role', 'option');
+      const title = document.createElement('div');
+      title.className = 'search-item-title';
+      title.textContent = item.title;
+      const sub = document.createElement('div');
+      sub.className = 'search-item-sub';
+      sub.textContent = item.sub;
+      row.appendChild(title);
+      row.appendChild(sub);
+      row.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        goToNavItem(item);
+      });
+      navResults.appendChild(row);
+    });
+    navResults.classList.remove('hidden');
+  }
+
+  function goToNavItem(item) {
+    if (!item) return;
+    navResults.classList.add('hidden');
+    navInput.value = '';
+    navActive = -1;
+
+    const tabBtn = document.querySelector(`.tab-btn[data-tab="${item.tab}"]`);
+    if (tabBtn) tabBtn.click();
+
+    setTimeout(() => {
+      const pane = document.getElementById(`tab-${item.tab}`);
+      if (!pane) return;
+      let target = null;
+      if (item.kind === 'field') {
+        target = document.getElementById(item.selector.replace(/^#/, ''));
+      } else if (item.kind === 'faq' || item.kind === 'spoiler') {
+        const detailsList = pane.querySelectorAll(item.kind === 'faq' ? 'details.faq-item' : 'details.spoiler');
+        for (const d of detailsList) {
+          const s = d.querySelector('summary');
+          if (s && s.textContent.trim() === item.summaryText) {
+            d.open = true;
+            target = d;
+            break;
+          }
+        }
+      } else if (item.kind === 'heading') {
+        const heads = pane.querySelectorAll('h2, h3.subhead');
+        for (const h of heads) {
+          if (h.textContent.trim() === item.title) {
+            target = h;
+            break;
+          }
+        }
+      }
+      if (!target) target = pane;
+      try {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch {}
+      // Подсветка найденного элемента
+      const highlight = () => {
+        if (item.kind === 'field') {
+          if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+          return;
+        }
+        target.classList.add('nav-highlight');
+        setTimeout(() => target.classList.remove('nav-highlight'), 1800);
+      };
+      highlight();
+    }, 120);
+  }
+
+  function initNavSearch() {
+    if (!navInput || !navResults) return;
+    navIndex = buildNavIndex();
+
+    navInput.addEventListener('input', () => {
+      navMatches = filterNav(navInput.value);
+      navActive = navMatches.length ? 0 : -1;
+      renderNavResults();
+    });
+
+    navInput.addEventListener('focus', () => {
+      if (navInput.value.trim()) {
+        navMatches = filterNav(navInput.value);
+        navActive = navMatches.length ? 0 : -1;
+        renderNavResults();
+      }
+    });
+
+    navInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (navMatches.length) {
+          navActive = (navActive + 1) % navMatches.length;
+          renderNavResults();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (navMatches.length) {
+          navActive = (navActive - 1 + navMatches.length) % navMatches.length;
+          renderNavResults();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (navActive >= 0 && navMatches[navActive]) goToNavItem(navMatches[navActive]);
+      } else if (e.key === 'Escape') {
+        navInput.value = '';
+        navMatches = [];
+        navActive = -1;
+        navResults.classList.add('hidden');
+        navInput.blur();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#search-box')) navResults.classList.add('hidden');
+    });
+
+    // Горячие клавиши: Ctrl+K / Cmd+K — фокус на поиск, "/" — если не в поле ввода
+    document.addEventListener('keydown', (e) => {
+      const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        navInput.focus();
+        navInput.select();
+      } else if (e.key === '/' && !isTyping) {
+        e.preventDefault();
+        navInput.focus();
+      }
+    });
+  }
+
+  initNavSearch();
 })();

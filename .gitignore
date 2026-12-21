@@ -3,6 +3,8 @@ node_modules/
 
 # Сборка Electron
 release/
+_release_notes.md
+_*.log
 dist/
 
 # Локальные данные и секреты (токены Twitch, состояние питомца)

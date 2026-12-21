@@ -16,7 +16,8 @@
     { key: 'dead', title: '💀 Смерть', hint: 'Питомец погиб' },
     { key: 'eating', title: '🍕 Еда', hint: 'Показывается после кормления' },
     { key: 'playing', title: '🎮 Игра', hint: 'Показывается после игры' },
-    { key: 'drinking', title: '💧 Вода', hint: 'Показывается после питья' }
+    { key: 'drinking', title: '💧 Вода', hint: 'Показывается после питья' },
+    { key: 'joy', title: '🎁 Радость (подарок)', hint: 'Показывается после подарка' }
   ];
 
   // Вкладки
@@ -517,7 +518,7 @@
     rMapGrid.innerHTML = '';
     const rewardMap = cfg.twitch?.channelPoints?.rewardMap || {};
     const rewardCosts = cfg.twitch?.channelPoints?.rewardCosts || {};
-    const defaultCostByAction = { feed: 100, drink: 100, play: 150, sleep: 200, pet: 50, revive: 500 };
+    const defaultCostByAction = { feed: 100, drink: 100, play: 150, sleep: 200, pet: 50, gift: 120, revive: 500 };
     const customRewards = Array.isArray(cfg.twitch?.channelPoints?.customRewards) ? cfg.twitch.channelPoints.customRewards : [];
     const customByTitle = new Map(customRewards.map((r) => [String(r.title || '').trim().toLowerCase(), r]));
     const disabledRewards = new Set((Array.isArray(cfg.twitch?.channelPoints?.disabledRewards) ? cfg.twitch.channelPoints.disabledRewards : []).map((t) => String(t || '').trim().toLowerCase()));
@@ -539,6 +540,7 @@
             <option value="play" ${actionKey === 'play' ? 'selected' : ''}>🎮 Поиграть</option>
             <option value="sleep" ${actionKey === 'sleep' ? 'selected' : ''}>💤 Уложить спать</option>
             <option value="pet" ${actionKey === 'pet' ? 'selected' : ''}>💖 Погладить</option>
+            <option value="gift" ${actionKey === 'gift' ? 'selected' : ''}>🎁 Подарить подарок</option>
             <option value="revive" ${actionKey === 'revive' ? 'selected' : ''}>✨ Воскресить</option>
           </select>
           <input type="number" class="rm-cost" min="1" max="1000000" step="1" value="${costVal}" title="Цена награды в баллах канала" placeholder="Цена" />
@@ -556,6 +558,7 @@
           <option value="play" ${actionKey === 'play' ? 'selected' : ''}>🎮 Поиграть</option>
           <option value="sleep" ${actionKey === 'sleep' ? 'selected' : ''}>💤 Уложить спать</option>
           <option value="pet" ${actionKey === 'pet' ? 'selected' : ''}>💖 Погладить</option>
+          <option value="gift" ${actionKey === 'gift' ? 'selected' : ''}>🎁 Подарить подарок</option>
           <option value="revive" ${actionKey === 'revive' ? 'selected' : ''}>✨ Воскресить</option>
         </select>
         <input type="number" class="rm-cost" min="1" max="1000000" step="1" value="${costVal}" title="Цена награды в баллах канала" placeholder="Цена" />

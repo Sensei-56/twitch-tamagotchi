@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DATA_DIR, ensureDirectories } = require('./config');
 const { resolveActiveTheme } = require('./holidays');
+const { findItem } = require('./items');
 
 const STATE_PATH = path.join(DATA_DIR, 'state.json');
 
@@ -10,7 +11,8 @@ const ACTION_META = {
   drink: { key: 'drink', label: 'Напоить', emoji: '💧' },
   play: { key: 'play', label: 'Поиграть', emoji: '🎮' },
   sleep: { key: 'sleep', label: 'Уложить спать', emoji: '💤' },
-  pet: { key: 'pet', label: 'Погладить', emoji: '💖' }
+  pet: { key: 'pet', label: 'Погладить', emoji: '💖' },
+  gift: { key: 'gift', label: 'Подарить подарок', emoji: '🎁' }
 };
 
 const STATE_META = {
@@ -234,6 +236,40 @@ const RNG_TABLES = {
       title: 'Лёгкий кусь',
       text: '{pet} был не в духе и слегка куснул {user} за палец!',
       deltas: { satiety: 1, hydration: 0, mood: -4, energy: -2 }
+    }
+  ],
+  gift: [
+    {
+      id: 'gift_balloon',
+      rarity: 'crit',
+      weight: 30,
+      title: 'Подарок! Воздушный шарик',
+      text: '{user} подарил(а) {pet} воздушный шарик — питомец в полном восторге!',
+      deltas: { satiety: 0, hydration: 0, mood: 26, energy: 6 }
+    },
+    {
+      id: 'gift_plush',
+      rarity: 'crit',
+      weight: 25,
+      title: 'Подарок! Плюшевая игрушка',
+      text: '{user} вручил(а) {pet} мягкую плюшевую игрушку — обнимашки на весь день!',
+      deltas: { satiety: 0, hydration: 0, mood: 30, energy: 4 }
+    },
+    {
+      id: 'gift_sticker',
+      rarity: 'common',
+      weight: 25,
+      title: 'Подарок! Наклейка',
+      text: '{user} подарил(а) {pet} яркую наклейку.',
+      deltas: { satiety: 0, hydration: 0, mood: 14, energy: 2 }
+    },
+    {
+      id: 'gift_box',
+      rarity: 'quirky',
+      weight: 20,
+      title: 'Подарок! Загадочная коробка',
+      text: '{user} протянул(а) {pet} загадочную коробку — внутри что-то шуршит и вкусно пахнет!',
+      deltas: { satiety: 8, hydration: 0, mood: 18, energy: 2 }
     }
   ]
 };
@@ -767,7 +803,7 @@ class TamagotchiEngine {
    * Выполняет взаимодействие зрителя с питомцем.
    * source: 'chat' | 'channel_points' | 'dashboard'
    */
-  performAction({ action, user = 'Зритель', source = 'chat', bypassCooldown = false, customNow }) {
+  performAction({ action, user = 'Зритель', source = 'chat', bypassCooldown = false, customNow, item = null }) {
     const now = customNow ?? this.now();
     const cfg = this.getConfig();
     const displayUser = String(user || 'Зритель').trim() || 'Зритель';
@@ -836,6 +872,21 @@ class TamagotchiEngine {
       outcome = pickWeighted(RNG_TABLES[action], this.rng);
     }
 
+    // Предмет для осмысленных команд: !покормить пицца, !поиграть мяч и т.п.
+    let usedItem = null;
+    if (item) {
+      const found = findItem(action, item, cfg.items);
+      if (found) {
+        usedItem = found;
+        outcome = {
+          ...outcome,
+          title: found.name,
+          text: found.text || outcome.text,
+          deltas: { ...found.deltas }
+        };
+      }
+    }
+
     // Если питомец спал, активная еда/игра будит его
     if (action !== 'sleep' && this._isSleeping(now)) {
       this.data.sleepingUntil = 0;
@@ -892,7 +943,7 @@ class TamagotchiEngine {
       .replace(/\{pet\}/g, cfg.pet.name);
 
     // Временный слот действия (еда / игра / вода)
-    const slotByAction = { feed: 'eating', play: 'playing', drink: 'drinking' };
+    const slotByAction = { feed: 'eating', play: 'playing', drink: 'drinking', gift: 'joy' };
     const actionSlotKey = slotByAction[action];
     if (actionSlotKey) {
       const sec = Math.max(1, Number(cfg.overlay?.actionSlotSec) || 5);
@@ -910,7 +961,8 @@ class TamagotchiEngine {
       user: displayUser,
       source,
       deltas: outcome.deltas,
-      earnedScore
+      earnedScore,
+      item: usedItem ? { id: usedItem.id, name: usedItem.name } : null
     };
 
     this._pushLog(logEntry);
@@ -989,6 +1041,14 @@ class TamagotchiEngine {
       return `💀 ${petName} погиб (${snap.deathReason}). ${rev}`;
     }
     return `${petName} сейчас: ${stateMeta.label} | Сытость: ${Math.round(needs.satiety)}% | Вода: ${Math.round(needs.hydration)}% | Настроение: ${Math.round(needs.mood)}% | Энергия: ${Math.round(needs.energy)}%`;
+  }
+
+  getTopChatSummary(limit = 5) {
+    const top = this.getTopViewers(limit);
+    if (!top.length) return '🏆 Таблица лидеров пока пуста — покорми питомца первым!';
+    const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
+    const list = top.map((v, i) => `${medals[i] || `${i + 1}.`} ${v.name} — ${v.score} очк.`).join(' | ');
+    return `🏆 Топ заботы: ${list}`;
   }
 
   getSnapshot(now = this.now()) {

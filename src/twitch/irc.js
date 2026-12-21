@@ -346,6 +346,12 @@ class TwitchChatClient {
     return null;
   }
 
+  _extractItem(text) {
+    const parts = String(text || '').trim().split(/\s+/).slice(1);
+    if (!parts.length) return null;
+    return parts.join(' ').replace(/^@/, '').trim() || null;
+  }
+
   _handleMessage(channel, parsed) {
     const text = parsed.trailing || '';
     const fallbackName = parsed.prefix.split('!')[0] || 'Зритель';
@@ -379,12 +385,18 @@ class TwitchChatClient {
       return;
     }
 
+    if (cmd === 'top') {
+      this._sendChatReply(channel, this.engine.getTopChatSummary());
+      return;
+    }
+
     if (!ACTION_META[cmd] && cmd !== 'revive') return;
 
     const res = this.engine.performAction({
       action: cmd,
       user: displayName,
-      source: 'chat'
+      source: 'chat',
+      item: this._extractItem(text)
     });
 
     if (res.ok) {

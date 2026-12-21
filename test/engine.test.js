@@ -200,6 +200,48 @@ test('action slot is set on feed and expires after actionSlotSec', () => {
   assert.equal(engine.getSnapshot().actionSlot, null);
 });
 
+test('command item gives custom deltas (e.g. !покормить пицца)', () => {
+  const { engine } = makeEngine({ rngVal: 0.2 });
+  engine.setNeeds({ satiety: 40, hydration: 60, mood: 50, energy: 60 });
+  const res = engine.performAction({ action: 'feed', user: 'Tester', bypassCooldown: true, item: 'пицца' });
+  assert.equal(res.ok, true);
+  assert.equal(res.result.item?.id, 'pizza');
+  assert.equal(res.result.title, 'Пицца');
+  assert.ok(res.result.message.includes('пиццей'));
+  const needs = engine.getSnapshot().needs;
+  assert.ok(needs.satiety >= 60, `expected satiety boost, got ${needs.satiety}`);
+  assert.ok(needs.hydration < 60, `expected hydration drop from pizza, got ${needs.hydration}`);
+});
+
+test('unknown item falls back to regular outcome', () => {
+  const { engine } = makeEngine({ rngVal: 0.2 });
+  const res = engine.performAction({ action: 'feed', user: 'Tester', bypassCooldown: true, item: 'абракадабра' });
+  assert.equal(res.ok, true);
+  assert.equal(res.result.item, null);
+});
+
+test('gift action gives mood and joy slot', () => {
+  const { engine, cfg } = makeEngine({ rngVal: 0.2 });
+  cfg.overlay.actionSlotSec = 5;
+  engine.setNeeds({ satiety: 60, hydration: 60, mood: 40, energy: 60 });
+  const res = engine.performAction({ action: 'gift', user: 'Tester', bypassCooldown: true });
+  assert.equal(res.ok, true);
+  assert.equal(res.result.action, 'gift');
+  assert.ok(engine.getSnapshot().needs.mood > 40);
+  assert.equal(engine.getSnapshot().actionSlot, 'joy');
+});
+
+test('top chat summary lists top viewers', () => {
+  const { engine } = makeEngine({ rngVal: 0.2 });
+  assert.match(engine.getTopChatSummary(), /пуста/);
+  engine.performAction({ action: 'feed', user: 'Alice', bypassCooldown: true });
+  engine.performAction({ action: 'pet', user: 'Bob', bypassCooldown: true });
+  const summary = engine.getTopChatSummary();
+  assert.match(summary, /Alice/);
+  assert.match(summary, /Bob/);
+  assert.match(summary, /Топ заботы/);
+});
+
 test('IRC parser extracts display-name and PRIVMSG command text', () => {
   const parsed = parseIrcLine('@badge-info=;color=#9147FF;display-name=CoolViewer :coolviewer!coolviewer@coolviewer.tmi.twitch.tv PRIVMSG #mychannel :!покормить');
   assert.equal(parsed.command, 'PRIVMSG');

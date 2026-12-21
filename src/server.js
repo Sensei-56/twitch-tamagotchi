@@ -181,6 +181,12 @@ function createApp(options = {}) {
     return null;
   }
 
+  function extractChatItem(text) {
+    const parts = String(text || '').trim().split(/\s+/).slice(1);
+    if (!parts.length) return null;
+    return parts.join(' ').replace(/^@/, '').trim() || null;
+  }
+
   const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = reqUrl.pathname;
@@ -340,7 +346,15 @@ function createApp(options = {}) {
             });
             return;
           }
-          const result = engine.performAction({ action: cmd, user, source, bypassCooldown });
+          if (cmd === 'top') {
+            sendJson(res, 200, {
+              ok: true,
+              statusReply: engine.getTopChatSummary(),
+              snapshot: engine.getSnapshot()
+            });
+            return;
+          }
+          const result = engine.performAction({ action: cmd, user, source, bypassCooldown, item: extractChatItem(body.chatText) });
           sendJson(res, 200, result);
           return;
         }

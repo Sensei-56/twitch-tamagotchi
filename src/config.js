@@ -12,7 +12,7 @@ const ASSETS_STATES_DIR = process.env.TAMAGOCHI_ASSETS_DIR
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 // Базовые слоты состояний + слоты событий (смерть, еда, игра, вода)
-const STATE_KEYS = ['happy', 'normal', 'bad', 'critical', 'dead', 'eating', 'playing', 'drinking'];
+const STATE_KEYS = ['happy', 'normal', 'bad', 'critical', 'dead', 'eating', 'playing', 'drinking', 'joy'];
 const BASE_STATE_KEYS = ['happy', 'normal', 'bad', 'critical'];
 const ALLOWED_IMAGE_EXTS = ['.png', '.gif', '.webp', '.jpg', '.jpeg', '.svg'];
 
@@ -83,7 +83,8 @@ const DEFAULT_CONFIG = {
       drink: 15,
       play: 20,
       sleep: 30,
-      pet: 10
+      pet: 10,
+      gift: 25
     },
     // Могут ли награды за баллы канала игнорировать откаты
     channelPointsBypassCooldown: true
@@ -94,8 +95,10 @@ const DEFAULT_CONFIG = {
     play: ['!поиграть', '!играть', '!игра', '!play'],
     sleep: ['!спать', '!отдохнуть', '!сон', '!sleep'],
     pet: ['!погладить', '!гладить', '!ласка', '!pet'],
+    gift: ['!подарить', '!подарок', '!gift'],
     revive: ['!воскресить', '!оживить', '!revive'],
-    status: ['!статус', '!питомец', '!status']
+    status: ['!статус', '!питомец', '!status'],
+    top: ['!топ', '!top', '!лидеры', '!лидерборд']
   },
   twitch: {
     chat: {
@@ -117,6 +120,7 @@ const DEFAULT_CONFIG = {
         'Поиграть с питомцем': 'play',
         'Уложить питомца спать': 'sleep',
         'Погладить питомца': 'pet',
+        'Подарить подарок': 'gift',
         'Воскресить питомца': 'revive'
       },
       // Цены наград в баллах канала (по названию награды); нет значения — берётся цена по умолчанию
@@ -126,6 +130,7 @@ const DEFAULT_CONFIG = {
         'Поиграть с питомцем': 150,
         'Уложить питомца спать': 200,
         'Погладить питомца': 50,
+        'Подарить подарок': 120,
         'Воскресить питомца': 500
       },
       // Дополнительные награды, добавленные пользователем (сохраняются вместе с базовыми пресетами)

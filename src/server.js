@@ -159,7 +159,7 @@ function createApp(options = {}) {
         if (cp.replyInChat === false) return;
         if (result.ok && result.result) {
           chatClient.replyInChannel(`${result.result.emoji || '🎁'} ${result.result.message}`);
-        } else if (result.error === 'cooldown' || result.error === 'pet_dead') {
+        } else if (result.error === 'cooldown' || result.error === 'pet_dead' || result.error === 'feature_disabled' || result.error === 'revive_not_in_top') {
           chatClient.replyInChannel(`🎁 ${user}: ${result.message}`);
         }
       } catch {}
@@ -480,7 +480,7 @@ function createApp(options = {}) {
           body.pet.randomEvents.custom = cleaned;
         }
         if (body.twitch?.channelPoints && Array.isArray(body.twitch.channelPoints.customRewards)) {
-          const validActions = ['feed', 'drink', 'play', 'sleep', 'pet', 'revive'];
+          const validActions = [...Object.keys(ACTION_META), 'revive'];
           const cleaned = [];
           const seenTitles = new Set();
           for (const item of body.twitch.channelPoints.customRewards) {
@@ -646,7 +646,7 @@ function createApp(options = {}) {
           config.twitch.channelPoints.rewardCosts = cleaned;
         }
         if (Array.isArray(body.customRewards)) {
-          const validActions = ['feed', 'drink', 'play', 'sleep', 'pet', 'revive'];
+          const validActions = [...Object.keys(ACTION_META), 'revive'];
           const cleaned = [];
           const seen = new Set();
           for (const item of body.customRewards) {

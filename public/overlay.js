@@ -174,9 +174,15 @@
     if (snapshot.isDead) {
       const reviveCmd = config?.commands?.revive?.[0] || '!воскресить';
       deathBannerEl.className = 'death-banner';
-      deathBannerEl.textContent = snapshot.reviveRemainingSec != null
+      let bannerText = snapshot.reviveRemainingSec != null
         ? `💀 Погиб! Возрождение через ${snapshot.reviveRemainingSec}с (или ${reviveCmd})`
         : `💀 Питомец погиб! Спасти: ${reviveCmd}`;
+      const topLimit = Number(snapshot.reviveTopLimit) || 0;
+      const topNames = (snapshot.reviveTopViewers || []).map((v) => v.name).filter(Boolean);
+      if (topLimit > 0 && topNames.length) {
+        bannerText += ` · топ-${topLimit} заботы: ${topNames.join(', ')}`;
+      }
+      deathBannerEl.textContent = bannerText;
     } else if (snapshot.deathDangerRemainingSec != null) {
       deathBannerEl.className = 'death-banner danger-pulse';
       deathBannerEl.textContent = `⚠️ ОПАСНОСТЬ! Питомец погибнет через ${snapshot.deathDangerRemainingSec}с!`;

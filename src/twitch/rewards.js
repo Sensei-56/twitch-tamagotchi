@@ -4,6 +4,8 @@ const REWARD_PRESETS = {
   play: { cost: 150, prompt: 'Играет с питомцем на стриме' },
   sleep: { cost: 200, prompt: 'Укладывает питомца спать' },
   pet: { cost: 50, prompt: 'Гладит питомца на стриме' },
+  wash: { cost: 100, prompt: 'Моет питомца на стриме' },
+  heal: { cost: 150, prompt: 'Лечит питомца на стриме' },
   gift: { cost: 120, prompt: 'Дарит подарок питомцу на стриме' },
   revive: { cost: 500, prompt: 'Воскрешает питомца на стриме' }
 };

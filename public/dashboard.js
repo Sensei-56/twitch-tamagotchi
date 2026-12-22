@@ -502,6 +502,14 @@
   function populateConfigForms(data) {
     if (configDirty) return;
     const cfg = data.config;
+    // Список действий для наград: все действия из ACTION_META + воскрешение
+    const rewardActionOptions = [
+      ...Object.entries(data.actionMeta || {}).map(([key, meta]) => ({ key, label: `${meta.emoji} ${meta.label}` })),
+      { key: 'revive', label: '✨ Воскресить' }
+    ];
+    const rewardActionOptionsHtml = (selected) => rewardActionOptions
+      .map((opt) => `<option value="${opt.key}" ${selected === opt.key ? 'selected' : ''}>${escapeAttr(opt.label)}</option>`)
+      .join('');
 
     // Twitch Chat
     document.getElementById('cfg-chat-enabled').checked = Boolean(cfg.twitch?.chat?.enabled);
@@ -521,7 +529,7 @@
     rMapGrid.innerHTML = '';
     const rewardMap = cfg.twitch?.channelPoints?.rewardMap || {};
     const rewardCosts = cfg.twitch?.channelPoints?.rewardCosts || {};
-    const defaultCostByAction = { feed: 100, drink: 100, play: 150, sleep: 200, pet: 50, gift: 120, revive: 500 };
+    const defaultCostByAction = { feed: 100, drink: 100, play: 150, sleep: 200, pet: 50, wash: 100, heal: 150, gift: 120, revive: 500 };
     const customRewards = Array.isArray(cfg.twitch?.channelPoints?.customRewards) ? cfg.twitch.channelPoints.customRewards : [];
     const customByTitle = new Map(customRewards.map((r) => [String(r.title || '').trim().toLowerCase(), r]));
     const disabledRewards = new Set((Array.isArray(cfg.twitch?.channelPoints?.disabledRewards) ? cfg.twitch.channelPoints.disabledRewards : []).map((t) => String(t || '').trim().toLowerCase()));
@@ -538,13 +546,7 @@
           <label class="rm-toggle" title="Включить/отключить награду"><input type="checkbox" class="rm-enabled" ${isEnabled ? 'checked' : ''} /></label>
           <input type="text" class="rm-title" value="${escapeAttr(rewardTitle)}" placeholder="Название награды на Twitch" />
           <select class="rm-action">
-            <option value="feed" ${actionKey === 'feed' ? 'selected' : ''}>🍕 Покормить</option>
-            <option value="drink" ${actionKey === 'drink' ? 'selected' : ''}>💧 Напоить</option>
-            <option value="play" ${actionKey === 'play' ? 'selected' : ''}>🎮 Поиграть</option>
-            <option value="sleep" ${actionKey === 'sleep' ? 'selected' : ''}>💤 Уложить спать</option>
-            <option value="pet" ${actionKey === 'pet' ? 'selected' : ''}>💖 Погладить</option>
-            <option value="gift" ${actionKey === 'gift' ? 'selected' : ''}>🎁 Подарить подарок</option>
-            <option value="revive" ${actionKey === 'revive' ? 'selected' : ''}>✨ Воскресить</option>
+            ${rewardActionOptionsHtml(actionKey)}
           </select>
           <input type="number" class="rm-cost" min="1" max="1000000" step="1" value="${costVal}" title="Цена награды в баллах канала" placeholder="Цена" />
           <button type="button" class="btn btn-small btn-danger" data-rm-remove="${escapeAttr(rewardTitle)}" title="Удалить награду">🗑</button>
@@ -556,13 +558,7 @@
         <label class="rm-toggle" title="Включить/отключить награду"><input type="checkbox" class="rm-enabled" ${isEnabled ? 'checked' : ''} /></label>
         <input type="text" class="rm-title" value="${rewardTitle}" placeholder="Название награды на Twitch" />
         <select class="rm-action">
-          <option value="feed" ${actionKey === 'feed' ? 'selected' : ''}>🍕 Покормить</option>
-          <option value="drink" ${actionKey === 'drink' ? 'selected' : ''}>💧 Напоить</option>
-          <option value="play" ${actionKey === 'play' ? 'selected' : ''}>🎮 Поиграть</option>
-          <option value="sleep" ${actionKey === 'sleep' ? 'selected' : ''}>💤 Уложить спать</option>
-          <option value="pet" ${actionKey === 'pet' ? 'selected' : ''}>💖 Погладить</option>
-          <option value="gift" ${actionKey === 'gift' ? 'selected' : ''}>🎁 Подарить подарок</option>
-          <option value="revive" ${actionKey === 'revive' ? 'selected' : ''}>✨ Воскресить</option>
+          ${rewardActionOptionsHtml(actionKey)}
         </select>
         <input type="number" class="rm-cost" min="1" max="1000000" step="1" value="${costVal}" title="Цена награды в баллах канала" placeholder="Цена" />
       `;
@@ -788,6 +784,7 @@
     document.getElementById('cfg-death-threshold').value = cfg.death?.criticalThreshold ?? 0;
     document.getElementById('cfg-death-grace').value = cfg.death?.gracePeriodSec ?? 90;
     document.getElementById('cfg-death-autorevive').value = cfg.death?.autoReviveSec ?? 0;
+    document.getElementById('cfg-death-revivetop').value = cfg.death?.reviveTopLimit ?? 3;
     document.getElementById('cfg-death-revivepct').value = cfg.death?.reviveNeedsPercent ?? 55;
     document.getElementById('cfg-cmd-revive').value = (cfg.commands?.revive || ['!воскресить']).join(', ');
     document.getElementById('cfg-death-phrase').value = cfg.death?.phrase ?? 'ты же можешь меня спасти, правда?';
@@ -1094,6 +1091,7 @@
         criticalThreshold: Math.max(0, Math.min(20, Number(document.getElementById('cfg-death-threshold').value) || 0)),
         gracePeriodSec: Math.max(0, Number(document.getElementById('cfg-death-grace').value) || 0),
         autoReviveSec: Math.max(0, Number(document.getElementById('cfg-death-autorevive').value) || 0),
+        reviveTopLimit: Math.max(0, Math.min(100, Math.round(Number(document.getElementById('cfg-death-revivetop').value) || 0))),
         reviveNeedsPercent: Math.max(10, Math.min(100, Number(document.getElementById('cfg-death-revivepct').value) || 55)),
         phrase: document.getElementById('cfg-death-phrase').value.trim().slice(0, 160),
         grayscale: document.getElementById('cfg-death-grayscale').checked

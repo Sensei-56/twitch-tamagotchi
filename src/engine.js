@@ -694,11 +694,43 @@ class TamagotchiEngine {
     return this.getSnapshot(now);
   }
 
-  revive({ user = 'Система', source = 'dashboard', customNow } = {}) {
+  /**
+   * Возвращает список зрителей из топа заботы, которым разрешено воскрешать в чате.
+   * Ограничение действует только для source === 'chat' (баллы, админка и авто-возрождение — без ограничений).
+   */
+  getReviveAllowedViewers() {
+    const cfg = this.getConfig();
+    const limit = Math.max(0, Number(cfg.death?.reviveTopLimit ?? 0) || 0);
+    if (limit <= 0) return null;
+    return this.getTopViewers(limit);
+  }
+
+  isReviveAllowedForUser(user) {
+    const allowed = this.getReviveAllowedViewers();
+    if (allowed === null) return true;
+    const normalized = String(user || '').trim().toLowerCase();
+    if (!normalized) return false;
+    return allowed.some((v) => String(v.name || '').trim().toLowerCase() === normalized);
+  }
+
+  revive({ user = 'Система', source = 'dashboard', customNow, skipTopLimit = false } = {}) {
     const now = customNow ?? this.now();
     const cfg = this.getConfig();
     if (!this.data.isDead) {
       return { ok: false, error: 'not_dead', message: `${cfg.pet.name} сейчас жив!` };
+    }
+    // В чате воскрешать могут только зрители из топа заботы (по умолчанию топ-3)
+    if (source === 'chat' && !skipTopLimit && !this.isReviveAllowedForUser(user)) {
+      const limit = Math.max(0, Number(cfg.death?.reviveTopLimit ?? 0) || 0);
+      const top = this.getTopViewers(limit);
+      const names = top.map((v) => v.name).join(', ');
+      return {
+        ok: false,
+        error: 'revive_not_in_top',
+        message: limit > 0 && names
+          ? `💀 ${cfg.pet.name} погиб. Воскресить в чате могут только топ-${limit} заботы: ${names}.`
+          : `💀 ${cfg.pet.name} погиб. Воскресить может любой зритель командой !воскресить.`
+      };
     }
 
     const restoreVal = round1(clamp(cfg.death?.reviveNeedsPercent ?? 55, 10, 100));
@@ -970,6 +1002,23 @@ class TamagotchiEngine {
       };
     }
 
+    // Помыть/полечить работают только при включённом показателе — иначе говорим, где включить
+    const features = cfg.pet.features || {};
+    if (action === 'wash' && !features.cleanliness) {
+      return {
+        ok: false,
+        error: 'feature_disabled',
+        message: '🧼 Показатель «Чистота и уход» выключен. Включи его: вкладка «⚙️ Экономика и Откаты» → «Дополнительные показатели».'
+      };
+    }
+    if (action === 'heal' && !features.health) {
+      return {
+        ok: false,
+        error: 'feature_disabled',
+        message: '❤️ Показатель «Здоровье и болезнь» выключен. Включи его: вкладка «⚙️ Экономика и Откаты» → «Дополнительные показатели».'
+      };
+    }
+
     const normalizedUser = displayUser.toLowerCase();
 
     const shouldBypass =
@@ -1014,6 +1063,24 @@ class TamagotchiEngine {
         text: '{user} перекормил(а) {pet} — животик набит, двигаться лень!',
         deltas: { satiety: 7, hydration: -5, mood: -6, energy: -8 }
       };
+    } else if (action === 'wash' && features.cleanliness && (n.cleanliness ?? 80) >= 92) {
+      outcome = {
+        id: 'wash_already_clean',
+        rarity: 'quirky',
+        title: 'Уже чистый!',
+        text: '{pet} и так сияет чистотой — {user} лишь слегка освежил(а) шёрстку.',
+        deltas: { satiety: 0, hydration: 0, mood: 4, energy: 1 },
+        cleanliness: 5
+      };
+    } else if (action === 'heal' && features.health && !this.data.sick && (n.health ?? 100) >= 92) {
+      outcome = {
+        id: 'heal_already_healthy',
+        rarity: 'quirky',
+        title: 'И так здоров!',
+        text: '{pet} чувствует себя отлично — {user} на всякий случай дал(а) витаминку.',
+        deltas: { satiety: 0, hydration: 0, mood: 3, energy: 1 },
+        health: 3
+      };
     } else {
       outcome = pickWeighted(RNG_TABLES[action], this.rng);
     }
@@ -1047,12 +1114,14 @@ class TamagotchiEngine {
 
     this._applyDeltas(outcome.deltas);
 
-    // Чистота и здоровье: доп. эффект действия
-    if (outcome.cleanliness) {
+    // Чистота и здоровье: доп. эффект действия (только если показатель включён в настройках)
+    const cleanlinessApplied = Boolean(features.cleanliness && outcome.cleanliness);
+    const healthApplied = Boolean(features.health && outcome.health);
+    if (cleanlinessApplied) {
       const n2 = this.data.needs;
       n2.cleanliness = round1(clamp((n2.cleanliness ?? 80) + outcome.cleanliness));
     }
-    if (outcome.health) {
+    if (healthApplied) {
       const n2 = this.data.needs;
       n2.health = round1(clamp((n2.health ?? 100) + outcome.health));
       if (this.data.sick && n2.health >= 85) {
@@ -1061,7 +1130,7 @@ class TamagotchiEngine {
       }
     }
     // Мытьё снимает болезнь, если здоровье уже восстановилось
-    if (action === 'wash' && this.data.sick && this.data.needs.health >= 70) {
+    if (action === 'wash' && features.health && this.data.sick && this.data.needs.health >= 70) {
       this.data.sick = false;
       this.data.sickSinceAt = 0;
     }
@@ -1115,6 +1184,11 @@ class TamagotchiEngine {
       this.data.actionSlot = { key: actionSlotKey, until: now + sec * 1000 };
     }
 
+    // В лог попадают только реально применённые дельты (чистота/здоровье — если показатель включён)
+    const loggedDeltas = { ...outcome.deltas };
+    if (cleanlinessApplied) loggedDeltas.cleanliness = outcome.cleanliness;
+    if (healthApplied) loggedDeltas.health = outcome.health;
+
     const logEntry = {
       kind: 'action',
       action,
@@ -1125,7 +1199,7 @@ class TamagotchiEngine {
       message,
       user: displayUser,
       source,
-      deltas: outcome.deltas,
+      deltas: loggedDeltas,
       earnedScore,
       item: usedItem ? { id: usedItem.id, name: usedItem.name } : null
     };
@@ -1207,7 +1281,10 @@ class TamagotchiEngine {
       const rev = snap.reviveRemainingSec != null
         ? `Авто-возрождение через ${snap.reviveRemainingSec}с.`
         : 'Напиши !воскресить.';
-      return `💀 ${petName} погиб (${snap.deathReason}). ${rev}`;
+      const topLimit = snap.reviveTopLimit;
+      const topNames = (snap.reviveTopViewers || []).map((v) => v.name).join(', ');
+      const who = topLimit > 0 && topNames ? ` Воскресить в чате могут топ-${topLimit} заботы: ${topNames}.` : '';
+      return `💀 ${petName} погиб (${snap.deathReason}). ${rev}${who}`;
     }
     const parts = [
       `${petName} сейчас: ${stateMeta.label}`,
@@ -1256,6 +1333,7 @@ class TamagotchiEngine {
       this.data.isDead && this.data.reviveAt > 0
         ? Math.max(0, Math.ceil((this.data.reviveAt - now) / 1000))
         : null;
+    const reviveTopLimit = Math.max(0, Number(cfg.death?.reviveTopLimit ?? 0) || 0);
 
     return {
       petName: cfg.pet.name,
@@ -1273,6 +1351,8 @@ class TamagotchiEngine {
       deathEnabled: Boolean(cfg.death?.enabled),
       deathPhrase: cfg.death?.phrase || '',
       deathGrayscale: cfg.death?.grayscale !== false,
+      reviveTopLimit,
+      reviveTopViewers: reviveTopLimit > 0 ? this.getTopViewers(reviveTopLimit).map((v) => ({ name: v.name, score: v.score })) : [],
       theme: themeInfo.key,
       themeReason: themeInfo.reason,
       dirty: Boolean(this.data.dirty),

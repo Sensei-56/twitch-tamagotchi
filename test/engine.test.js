@@ -280,6 +280,58 @@ test('health drops when hungry, sickness appears, heal raises health', () => {
   assert.ok(engine.getSnapshot().needs.health > 30);
 });
 
+test('wash/heal are rejected with feature_disabled when their feature is off', () => {
+  const { engine, cfg } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: false, health: false };
+  const w = engine.performAction({ action: 'wash', user: 'Tester', bypassCooldown: true });
+  assert.equal(w.ok, false);
+  assert.equal(w.error, 'feature_disabled');
+  const h = engine.performAction({ action: 'heal', user: 'Tester', bypassCooldown: true });
+  assert.equal(h.ok, false);
+  assert.equal(h.error, 'feature_disabled');
+});
+
+test('channel points redeem works for wash and heal actions', () => {
+  const { engine, cfg } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: true, health: true };
+  engine.setNeeds({ cleanliness: 20, health: 40 });
+  const w = engine.performAction({ action: 'wash', user: 'PointViewer', source: 'channel_points' });
+  assert.equal(w.ok, true);
+  assert.ok(engine.getSnapshot().needs.cleanliness > 20);
+  const h = engine.performAction({ action: 'heal', user: 'PointViewer', source: 'channel_points' });
+  assert.equal(h.ok, true);
+  assert.ok(engine.getSnapshot().needs.health > 40);
+});
+
+test('revive in chat is limited to top care viewers when reviveTopLimit > 0', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.death.enabled = true;
+  cfg.death.reviveTopLimit = 3;
+  // Набираем трёх зрителей в топ
+  engine.performAction({ action: 'pet', user: 'Alice', bypassCooldown: true });
+  engine.performAction({ action: 'pet', user: 'Bob', bypassCooldown: true });
+  engine.performAction({ action: 'pet', user: 'Cara', bypassCooldown: true });
+  engine.killPet('тест');
+  assert.equal(engine.getSnapshot().isDead, true);
+
+  // Не из топа — нельзя
+  const denied = engine.performAction({ action: 'revive', user: 'Random', source: 'chat' });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.error, 'revive_not_in_top');
+  assert.equal(engine.getSnapshot().isDead, true);
+
+  // Из топа — можно
+  const ok = engine.performAction({ action: 'revive', user: 'Alice', source: 'chat' });
+  assert.equal(ok.ok, true);
+  assert.equal(engine.getSnapshot().isDead, false);
+
+  // Баллы канала / админка — без ограничения
+  engine.killPet('тест2');
+  const byPoints = engine.performAction({ action: 'revive', user: 'Random', source: 'channel_points' });
+  assert.equal(byPoints.ok, true);
+  assert.equal(engine.getSnapshot().isDead, false);
+});
+
 test('IRC parser extracts display-name and PRIVMSG command text', () => {
   const parsed = parseIrcLine('@badge-info=;color=#9147FF;display-name=CoolViewer :coolviewer!coolviewer@coolviewer.tmi.twitch.tv PRIVMSG #mychannel :!покормить');
   assert.equal(parsed.command, 'PRIVMSG');

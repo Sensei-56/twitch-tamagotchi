@@ -130,7 +130,7 @@
           <div class="panel-head">
             <h2>Симулятор команд чата и наград за баллы</h2>
             <label class="check-inline">
-              <input type="checkbox" id="sim-bypass" />
+              <input type="checkbox" id="sim-bypass" checked />
               <span>Игнорировать откат</span>
             </label>
           </div>
@@ -456,6 +456,10 @@
             <label>
               <span>Авто-возрождение (сек, 0 = только !воскресить/кнопкой):</span>
               <input type="number" min="0" max="3600" id="cfg-death-autorevive" />
+            </label>
+            <label>
+              <span>Воскрешение в чате только для топа заботы (0 = любой зритель):</span>
+              <input type="number" min="0" max="100" id="cfg-death-revivetop" />
             </label>
             <label>
               <span>Уровень потребностей после воскрешения (%):</span>

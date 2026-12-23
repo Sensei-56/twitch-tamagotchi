@@ -172,7 +172,8 @@
     "showCommands": true,
     "showCooldowns": true,
     "compactMode": false,
-    "theme": "birthday",
+    "theme": "newyear",
+    "newYearTheme": false,
     "themeMode": "auto",
     "disabledSlots": [],
     "actionSlotSec": 5

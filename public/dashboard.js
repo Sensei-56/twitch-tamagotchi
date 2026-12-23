@@ -797,11 +797,11 @@
     document.getElementById('cfg-ov-cds').checked = cfg.overlay?.showCooldowns !== false;
     document.getElementById('cfg-ov-actionslot').value = cfg.overlay?.actionSlotSec ?? 5;
     document.getElementById('cfg-ov-thememode').value = cfg.overlay?.themeMode || 'auto';
-    document.getElementById('cfg-ov-theme').value = 'birthday';
+    document.getElementById('cfg-ov-theme').value = cfg.overlay?.theme || 'newyear';
     document.getElementById('cfg-pet-birthday').value = cfg.pet?.birthday || '';
     // Тема для панели: из снапшота (учитывает авто/ручной режим)
     const dashTheme = data.snapshot?.theme || (cfg.overlay?.themeMode === 'manual' ? cfg.overlay?.theme : null);
-    applyDashTheme(dashTheme);
+    applyDashNewYear(dashTheme);
   }
 
   // Пометка формы как редактируемой при вводе
@@ -1317,10 +1317,53 @@
 
   connectSSE();
 
-  // ===== Праздничная тема панели: День рождения =====
-  function applyDashTheme(themeKey) {
+  // ===== Новогоднее оформление панели =====
+  let dashSnowTimer = null;
+  let dashGarlandEl = null;
+  let dashSnowEl = null;
+  function applyDashNewYear(enabled) {
+    const themeKey = typeof enabled === 'string' ? enabled : (enabled ? 'newyear' : null);
     document.body.className = document.body.className.split(' ').filter((c) => !c.startsWith('theme-')).join(' ');
-    if (themeKey === 'birthday') document.body.classList.add('theme-birthday');
+    if (themeKey) document.body.classList.add(`theme-${themeKey}`);
+    const isNewYear = themeKey === 'newyear';
+    document.body.classList.toggle('newyear-theme', isNewYear);
+    if (isNewYear) {
+      if (!dashGarlandEl) {
+        dashGarlandEl = document.createElement('div');
+        dashGarlandEl.className = 'dash-garland';
+        document.body.appendChild(dashGarlandEl);
+      }
+      dashGarlandEl.classList.remove('hidden');
+      if (!dashSnowEl) {
+        dashSnowEl = document.createElement('div');
+        dashSnowEl.className = 'dash-snow';
+        document.body.appendChild(dashSnowEl);
+      }
+      if (!dashSnowTimer) {
+        const flakes = ['❄', '❅', '❆', '✦', '•'];
+        const spawn = () => {
+          if (!document.body.classList.contains('newyear-theme')) return;
+          const flake = document.createElement('span');
+          flake.className = 'snowflake';
+          flake.textContent = flakes[Math.floor(Math.random() * flakes.length)];
+          flake.style.left = `${Math.random() * 100}%`;
+          flake.style.fontSize = `${8 + Math.random() * 14}px`;
+          flake.style.animationDuration = `${7 + Math.random() * 8}s`;
+          flake.style.opacity = String(0.35 + Math.random() * 0.45);
+          dashSnowEl.appendChild(flake);
+          setTimeout(() => flake.remove(), 16000);
+        };
+        for (let i = 0; i < 10; i++) setTimeout(spawn, i * 250);
+        dashSnowTimer = setInterval(spawn, 700);
+      }
+    } else {
+      if (dashGarlandEl) dashGarlandEl.classList.add('hidden');
+      if (dashSnowEl) dashSnowEl.innerHTML = '';
+      if (dashSnowTimer) {
+        clearInterval(dashSnowTimer);
+        dashSnowTimer = null;
+      }
+    }
   }
 
   // ===== FAQ и обновления =====

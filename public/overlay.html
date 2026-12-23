@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/public/overlay.css" />
 </head>
 <body>
+  <div id="snow-layer" class="snow-layer" aria-hidden="true"></div>
+  <div id="garland" class="garland hidden" aria-hidden="true"></div>
   <div id="overlay-root" class="overlay-card state-normal">
     <!-- Всплывающий бабл реакции: плавает поверх карточки и не сдвигает питомца -->
     <div id="speech-bubble" class="speech-bubble hidden">
@@ -25,7 +27,6 @@
         <span id="state-pill" class="state-pill">Обычный</span>
       </div>
       <div class="pet-economy">
-        <span id="theme-badge" class="theme-badge hidden"></span>
         <span id="harmony-badge" class="harmony-badge hidden" title="Все потребности ≥ 60%">✨ Гармония x1.25</span>
         <span id="deaths-badge" class="death-pill hidden" title="Количество смертей">💀 <b id="pet-deaths">0</b></span>
       </div>

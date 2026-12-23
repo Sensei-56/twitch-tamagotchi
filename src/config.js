@@ -168,13 +168,15 @@ const DEFAULT_CONFIG = {
     showCommands: true,
     showCooldowns: true,
     compactMode: false,
+    theme: 'dark',
+    newYearTheme: false,
     // Отключённые слоты (не используются в оверлее)
     disabledSlots: [],
     // Сколько секунд показывать слот действия (еда/игра/вода)
     actionSlotSec: 5,
-    // Праздничная тема (только День рождения): auto — по дате, manual — вручную, off — без темы
+    // Праздничная тема: auto — по дате, manual — выбранная вручную, off — без темы
     themeMode: 'auto',
-    theme: 'birthday'
+    theme: 'newyear'
   }
 };
 

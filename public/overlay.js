@@ -36,6 +36,37 @@
     energy: 'Энергия'
   };
 
+  // ===== Новогоднее оформление: снежинки и гирлянда =====
+  let snowTimer = null;
+  function ensureSnow(enabled) {
+    const layer = document.getElementById('snow-layer');
+    if (!layer) return;
+    if (!enabled) {
+      layer.innerHTML = '';
+      if (snowTimer) {
+        clearInterval(snowTimer);
+        snowTimer = null;
+      }
+      return;
+    }
+    if (snowTimer) return;
+    const flakes = ['❄', '❅', '❆', '✦', '•'];
+    const spawn = () => {
+      if (!document.body.classList.contains('newyear-theme')) return;
+      const flake = document.createElement('span');
+      flake.className = 'snowflake';
+      flake.textContent = flakes[Math.floor(Math.random() * flakes.length)];
+      flake.style.left = `${Math.random() * 100}%`;
+      flake.style.fontSize = `${8 + Math.random() * 14}px`;
+      flake.style.animationDuration = `${6 + Math.random() * 7}s`;
+      flake.style.opacity = String(0.45 + Math.random() * 0.5);
+      layer.appendChild(flake);
+      setTimeout(() => flake.remove(), 15000);
+    };
+    for (let i = 0; i < 14; i++) setTimeout(spawn, i * 220);
+    snowTimer = setInterval(spawn, 600);
+  }
+
   const RARITY_LABELS = {
     common: 'Обычный',
     crit: 'КРИТ!',
@@ -102,19 +133,17 @@
     if (!snapshot) return;
 
     const stateKey = snapshot.state || 'normal';
-    const theme = snapshot.theme || null;
+    const theme = snapshot.theme || (config?.overlay?.newYearTheme ? 'newyear' : null);
+    const newYear = theme === 'newyear';
     const deathGray = snapshot.isDead && snapshot.deathGrayscale !== false;
     const themeClass = theme ? ` theme-${theme}` : '';
-    root.className = `overlay-card state-${stateKey}${snapshot.isDead ? ' is-dead' : ''}${deathGray ? ' grayscale-death' : ''}${config?.overlay?.compactMode ? ' compact' : ''}${themeClass}`;
+    root.className = `overlay-card state-${stateKey}${snapshot.isDead ? ' is-dead' : ''}${deathGray ? ' grayscale-death' : ''}${config?.overlay?.compactMode ? ' compact' : ''}${newYear ? ' newyear' : ''}${themeClass}`;
     document.body.className = document.body.className.split(' ').filter((c) => !c.startsWith('theme-')).join(' ');
     if (theme) document.body.classList.add(`theme-${theme}`);
-    const themeBadge = document.getElementById('theme-badge');
-    if (themeBadge) {
-      const labels = { birthday: '🎂 День рождения!' };
-      themeBadge.textContent = labels[theme] || '';
-      themeBadge.classList.toggle('hidden', !theme || !labels[theme]);
-    }
-
+    document.body.classList.toggle('newyear-theme', newYear);
+    const garlandEl = document.getElementById('garland');
+    if (garlandEl) garlandEl.classList.toggle('hidden', !newYear);
+    ensureSnow(newYear);
     petNameEl.textContent = snapshot.petName || 'Питомец';
     statePillEl.textContent = snapshot.isDead ? '💀 Погиб' : (snapshot.stateMeta?.label || stateKey);
     harmonyEl.classList.toggle('hidden', !snapshot.harmony || snapshot.isDead);

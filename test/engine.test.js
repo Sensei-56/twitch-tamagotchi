@@ -23,7 +23,7 @@ function makeEngine({ rngVal = 0.2, startTime = 1_000_000 } = {}) {
   };
 }
 
-test('4 states compute accurately from needs and sleep', () => {
+test('states compute accurately from needs, sleep and critical', () => {
   const { engine } = makeEngine();
 
   engine.setNeeds({ satiety: 90, hydration: 90, mood: 90, energy: 90 });
@@ -32,6 +32,11 @@ test('4 states compute accurately from needs and sleep', () => {
 
   engine.setNeeds({ satiety: 60, hydration: 60, mood: 60, energy: 60 });
   assert.equal(engine.getSnapshot().state, 'normal');
+  assert.equal(engine.getSnapshot().harmony, true);
+
+  engine.setNeeds({ satiety: 50, hydration: 70, mood: 70, energy: 70 });
+  assert.equal(engine.getSnapshot().state, 'normal');
+  assert.equal(engine.getSnapshot().harmony, false);
 
   engine.setNeeds({ satiety: 28, hydration: 70, mood: 70, energy: 70 });
   assert.equal(engine.getSnapshot().state, 'bad');
@@ -89,12 +94,12 @@ test('need economy interconnects sleep recovery and hunger stress decay', () => 
   const afterHunger = engine.getSnapshot().needs;
   assert.ok(afterHunger.mood < 78.5, `Expected mood stress decay, got ${afterHunger.mood}`);
 
-  // Во время сна энергия восстанавливается и состояние становится critical (Спит)
+  // Во время сна энергия восстанавливается и состояние становится sleep (Спит), а не critical
   engine.setNeeds({ satiety: 80, hydration: 80, mood: 80, energy: 30 });
   const sleepRes = engine.performAction({ action: 'sleep', user: 'Tester', bypassCooldown: true });
   assert.equal(sleepRes.ok, true);
   assert.equal(engine.getSnapshot().isSleeping, true);
-  assert.equal(engine.getSnapshot().state, 'critical');
+  assert.equal(engine.getSnapshot().state, 'sleep');
 
   const energyBefore = engine.getSnapshot().needs.energy;
   advanceMs(10_000);

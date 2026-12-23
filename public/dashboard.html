@@ -12,7 +12,7 @@
       <span class="logo">🐾</span>
       <div>
         <h1>Twitch Tamagotchi</h1>
-        <p class="subtitle">Интерактивный питомец: 4 состояния · экономика потребностей · рандом · откаты</p>
+        <p class="subtitle">Интерактивный питомец: 5 состояний · экономика потребностей · рандом · откаты</p>
       </div>
     </div>
     <div class="topbar-actions">
@@ -99,7 +99,7 @@
           <button id="btn-preset-happy" type="button" class="btn btn-small">😊 Счастливый (90%)</button>
           <button id="btn-preset-normal" type="button" class="btn btn-small">😐 Обычный (60%)</button>
           <button id="btn-preset-bad" type="button" class="btn btn-small">😟 Плохо (28%)</button>
-          <button id="btn-preset-crit" type="button" class="btn btn-small">💤 Критично (10%)</button>
+          <button id="btn-preset-crit" type="button" class="btn btn-small">⚠️ Критично (10%)</button>
         </div>
 
         <div class="admin-row">
@@ -173,7 +173,7 @@
         </div>
       </div>
 
-      <!-- Вкладка 2: Слоты 4 состояний -->
+          <!-- Вкладка 2: Слоты состояний -->
       <div id="tab-sprites" class="tab-pane">
         <div class="panel">
           <div class="panel-head">
@@ -492,21 +492,17 @@
               <input type="number" min="1" max="60" id="cfg-ov-actionslot" />
             </label>
             <label>
-              <span>Праздничная тема:</span>
+              <span>Праздничная тема (🎂 День рождения питомца):</span>
               <select id="cfg-ov-thememode">
-                <option value="auto">Авто по дате (НГ: 1 дек – 31 янв, 14 фев, 8 мар, 31 окт, день рождения)</option>
-                <option value="manual">Выбрать вручную</option>
+                <option value="auto">Авто по дате (в день рождения)</option>
+                <option value="manual">Включить вручную</option>
                 <option value="off">Выключена</option>
               </select>
             </label>
             <label>
               <span>Тема вручную:</span>
               <select id="cfg-ov-theme">
-                <option value="newyear">🎄 Новый год</option>
                 <option value="birthday">🎂 День рождения</option>
-                <option value="halloween">🎃 Хэллоуин</option>
-                <option value="valentine">💖 14 февраля</option>
-                <option value="march8">🌷 8 Марта</option>
               </select>
             </label>
             <label>
@@ -608,8 +604,8 @@
               <p class="muted">Если вы давали токен Twitch: отозвать его можно в любое время на <a href="https://www.twitch.tv/settings/connections" target="_blank" rel="noopener">twitch.tv/settings/connections</a>.</p>
             </details>
             <details class="faq-item">
-              <summary>🎄 Как включить новогоднее оформление?</summary>
-              <p>Вкладка «⚙️ Экономика и Откаты» → «Настройки отображения оверлея OBS» → галочка «🎄 Новогоднее оформление (снег и гирлянда)». Снег и гирлянда появятся и в оверлее, и в панели.</p>
+              <summary>🎂 Как включить оформление ко Дню рождения питомца?</summary>
+              <p>Вкладка «⚙️ Экономика и Откаты» → «Настройки отображения оверлея OBS» → «Праздничная тема»: выбери «Авто по дате» и укажи дату рождения питомца (ММ-ДД) — тема сама включится в этот день. Или выбери «Включить вручную», чтобы нарядить оверлей прямо сейчас.</p>
             </details>
             <details class="faq-item">
               <summary>📜 Пользовательское соглашение и ответственность</summary>

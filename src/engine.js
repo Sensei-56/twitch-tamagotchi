@@ -33,10 +33,15 @@ const STATE_META = {
     label: 'Плохо',
     description: 'Питомцу не хватает заботы, проверь шкалы!'
   },
+  sleep: {
+    key: 'sleep',
+    label: 'Спит',
+    description: 'Спит и восстанавливает силы.'
+  },
   critical: {
     key: 'critical',
-    label: 'Спит / Критично',
-    description: 'Спит или находится на грани истощения!'
+    label: 'Критично',
+    description: 'Находится на грани истощения!'
   }
 };
 
@@ -587,7 +592,7 @@ class TamagotchiEngine {
     }
 
     if (sleeping) {
-      this.data.state = 'critical';
+      this.data.state = 'sleep';
       this.data.stateDetail = 'Спит и восстанавливает силы';
       return;
     }

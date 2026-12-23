@@ -54,81 +54,16 @@ body.preview-bg {
 .overlay-card.state-bad {
   border-color: rgba(251, 191, 36, 0.75);
 }
+.overlay-card.state-sleep {
+  border-color: rgba(129, 140, 248, 0.8);
+  box-shadow: 0 10px 30px rgba(129, 140, 248, 0.22);
+}
 .overlay-card.state-critical {
   border-color: rgba(248, 113, 113, 0.85);
   box-shadow: 0 10px 30px rgba(248, 113, 113, 0.25);
 }
 
-/* ===== Новогоднее оформление ===== */
-.snow-layer {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 50;
-}
-
-.snowflake {
-  position: absolute;
-  top: -24px;
-  color: #ffffff;
-  text-shadow: 0 0 6px rgba(191, 219, 254, 0.9);
-  animation-name: snow-fall;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-  user-select: none;
-}
-
-@keyframes snow-fall {
-  0% { transform: translateY(0) translateX(0) rotate(0deg); }
-  50% { transform: translateY(55vh) translateX(18px) rotate(180deg); }
-  100% { transform: translateY(115vh) translateX(-12px) rotate(360deg); }
-}
-
-.garland {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 18px;
-  z-index: 60;
-  pointer-events: none;
-  background:
-    radial-gradient(circle at 10px 6px, #ff4d4d 0 4px, transparent 5px),
-    radial-gradient(circle at 30px 10px, #ffd93d 0 4px, transparent 5px),
-    radial-gradient(circle at 50px 6px, #4ade80 0 4px, transparent 5px),
-    radial-gradient(circle at 70px 10px, #60a5fa 0 4px, transparent 5px),
-    radial-gradient(circle at 90px 6px, #f472b6 0 4px, transparent 5px);
-  background-size: 100px 16px;
-  background-repeat: repeat-x;
-  filter: drop-shadow(0 0 6px rgba(255, 220, 120, 0.75));
-  animation: garland-blink 1.8s ease-in-out infinite alternate;
-}
-
-.garland.hidden { display: none; }
-
-@keyframes garland-blink {
-  from { filter: drop-shadow(0 0 4px rgba(255, 220, 120, 0.55)); opacity: 0.9; }
-  to { filter: drop-shadow(0 0 10px rgba(255, 220, 120, 0.95)); opacity: 1; }
-}
-
-body.newyear-theme .overlay-card.newyear {
-  background:
-    radial-gradient(circle at 20% 0%, rgba(220, 38, 38, 0.28), transparent 55%),
-    radial-gradient(circle at 85% 100%, rgba(22, 163, 74, 0.25), transparent 55%),
-    var(--bg-card);
-  border-color: rgba(255, 215, 0, 0.55);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 215, 0, 0.18);
-}
-
-body.newyear-theme.preview-bg {
-  background:
-    radial-gradient(circle at 15% 10%, rgba(220, 38, 38, 0.35), transparent 45%),
-    radial-gradient(circle at 85% 90%, rgba(22, 163, 74, 0.3), transparent 45%),
-    radial-gradient(circle at top left, #242038, #0b1220);
-}
-
-/* ===== Праздничные темы ===== */
+/* ===== Праздничная тема: День рождения ===== */
 .theme-badge {
   font-size: 11px;
   font-weight: 700;
@@ -138,6 +73,7 @@ body.newyear-theme.preview-bg {
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: #fff;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .theme-badge.hidden { display: none; }
 
@@ -161,66 +97,6 @@ body.theme-birthday .theme-badge {
   border-color: rgba(244, 114, 182, 0.7);
 }
 
-/* Хэллоуин */
-body.theme-halloween .overlay-card {
-  background:
-    radial-gradient(circle at 20% 0%, rgba(249, 115, 22, 0.3), transparent 55%),
-    radial-gradient(circle at 85% 100%, rgba(124, 58, 237, 0.3), transparent 55%),
-    var(--bg-card);
-  border-color: rgba(249, 115, 22, 0.75);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55), 0 0 24px rgba(249, 115, 22, 0.25);
-}
-body.theme-halloween.preview-bg {
-  background:
-    radial-gradient(circle at 20% 10%, rgba(249, 115, 22, 0.35), transparent 45%),
-    radial-gradient(circle at 80% 90%, rgba(124, 58, 237, 0.35), transparent 45%),
-    #120c1a;
-}
-body.theme-halloween .theme-badge {
-  background: rgba(249, 115, 22, 0.3);
-  border-color: rgba(249, 115, 22, 0.7);
-}
-
-/* 14 февраля */
-body.theme-valentine .overlay-card {
-  background:
-    radial-gradient(circle at 20% 0%, rgba(244, 63, 94, 0.3), transparent 55%),
-    radial-gradient(circle at 85% 100%, rgba(251, 113, 133, 0.25), transparent 55%),
-    var(--bg-card);
-  border-color: rgba(244, 63, 94, 0.75);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 0 24px rgba(244, 63, 94, 0.28);
-}
-body.theme-valentine.preview-bg {
-  background:
-    radial-gradient(circle at 20% 10%, rgba(244, 63, 94, 0.35), transparent 45%),
-    radial-gradient(circle at 80% 90%, rgba(251, 113, 133, 0.3), transparent 45%),
-    #1a0b12;
-}
-body.theme-valentine .theme-badge {
-  background: rgba(244, 63, 94, 0.3);
-  border-color: rgba(244, 63, 94, 0.7);
-}
-
-/* 8 марта */
-body.theme-march8 .overlay-card {
-  background:
-    radial-gradient(circle at 20% 0%, rgba(244, 114, 182, 0.28), transparent 55%),
-    radial-gradient(circle at 85% 100%, rgba(52, 211, 153, 0.25), transparent 55%),
-    var(--bg-card);
-  border-color: rgba(244, 114, 182, 0.7);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 0 24px rgba(244, 114, 182, 0.25);
-}
-body.theme-march8.preview-bg {
-  background:
-    radial-gradient(circle at 20% 10%, rgba(244, 114, 182, 0.35), transparent 45%),
-    radial-gradient(circle at 80% 90%, rgba(52, 211, 153, 0.3), transparent 45%),
-    #14101a;
-}
-body.theme-march8 .theme-badge {
-  background: rgba(244, 114, 182, 0.3);
-  border-color: rgba(244, 114, 182, 0.7);
-}
-
 .overlay-card.compact .feed-box,
 .overlay-card.compact .commands-strip {
   display: none;
@@ -231,6 +107,7 @@ body.theme-march8 .theme-badge {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 10px;
 }
 
@@ -239,6 +116,7 @@ body.theme-march8 .theme-badge {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .pet-name {
@@ -268,6 +146,11 @@ body.theme-march8 .theme-badge {
   color: #fde68a;
   border-color: rgba(251, 191, 36, 0.5);
 }
+.state-sleep .state-pill {
+  background: rgba(129, 140, 248, 0.22);
+  color: #c7d2fe;
+  border-color: rgba(129, 140, 248, 0.55);
+}
 .state-critical .state-pill {
   background: rgba(248, 113, 113, 0.22);
   color: #fca5a5;
@@ -278,6 +161,8 @@ body.theme-march8 .theme-badge {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .harmony-badge {
@@ -288,6 +173,8 @@ body.theme-march8 .theme-badge {
   background: rgba(250, 204, 21, 0.16);
   color: #fde047;
   border: 1px solid rgba(250, 204, 21, 0.4);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .death-pill {

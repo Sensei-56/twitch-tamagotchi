@@ -36,37 +36,6 @@
     energy: 'Энергия'
   };
 
-  // ===== Новогоднее оформление: снежинки и гирлянда =====
-  let snowTimer = null;
-  function ensureSnow(enabled) {
-    const layer = document.getElementById('snow-layer');
-    if (!layer) return;
-    if (!enabled) {
-      layer.innerHTML = '';
-      if (snowTimer) {
-        clearInterval(snowTimer);
-        snowTimer = null;
-      }
-      return;
-    }
-    if (snowTimer) return;
-    const flakes = ['❄', '❅', '❆', '✦', '•'];
-    const spawn = () => {
-      if (!document.body.classList.contains('newyear-theme')) return;
-      const flake = document.createElement('span');
-      flake.className = 'snowflake';
-      flake.textContent = flakes[Math.floor(Math.random() * flakes.length)];
-      flake.style.left = `${Math.random() * 100}%`;
-      flake.style.fontSize = `${8 + Math.random() * 14}px`;
-      flake.style.animationDuration = `${6 + Math.random() * 7}s`;
-      flake.style.opacity = String(0.45 + Math.random() * 0.5);
-      layer.appendChild(flake);
-      setTimeout(() => flake.remove(), 15000);
-    };
-    for (let i = 0; i < 14; i++) setTimeout(spawn, i * 220);
-    snowTimer = setInterval(spawn, 600);
-  }
-
   const RARITY_LABELS = {
     common: 'Обычный',
     crit: 'КРИТ!',
@@ -78,6 +47,7 @@
     happy: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#34d399" fill-opacity="0.22" stroke="#6ee7b7" stroke-width="3"/><path d="M26 36 Q30 30 34 36" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round"/><path d="M46 36 Q50 30 54 36" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round"/><path d="M29 48 Q40 58 51 48" stroke="#ecfdf5" stroke-width="3.2" stroke-linecap="round"/><path d="M18 22 L22 14 L26 22 M54 22 L58 14 L62 22" stroke="#6ee7b7" stroke-width="2.5" stroke-linecap="round"/></svg>`,
     normal: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#60a5fa" fill-opacity="0.2" stroke="#93c5fd" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#eff6ff"/><circle cx="50" cy="37" r="3.2" fill="#eff6ff"/><path d="M32 50 Q40 53 48 50" stroke="#eff6ff" stroke-width="3" stroke-linecap="round"/></svg>`,
     bad: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#fbbf24" fill-opacity="0.2" stroke="#fde68a" stroke-width="3"/><path d="M26 39 L34 35" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/><path d="M54 39 L46 35" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/><path d="M31 53 Q40 46 49 53" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/></svg>`,
+    sleep: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#818cf8" fill-opacity="0.22" stroke="#a5b4fc" stroke-width="3"/><path d="M27 38 Q31 42 35 38 M45 38 Q49 42 53 38" stroke="#e0e7ff" stroke-width="3" stroke-linecap="round"/><path d="M34 52 Q40 55 46 52" stroke="#e0e7ff" stroke-width="3" stroke-linecap="round"/><path d="M58 14 H68 L58 24 H68" stroke="#c7d2fe" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     critical: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#f87171" fill-opacity="0.22" stroke="#fca5a5" stroke-width="3"/><path d="M25 38 H34 M46 38 H55" stroke="#fee2e2" stroke-width="3" stroke-linecap="round"/><ellipse cx="40" cy="52" rx="5" ry="3.5" stroke="#fee2e2" stroke-width="2.5"/></svg>`,
     dead: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#9ca3af" fill-opacity="0.22" stroke="#d1d5db" stroke-width="3"/><path d="M26 34 L34 42 M34 34 L26 42 M46 34 L54 42 M54 34 L46 42" stroke="#e5e7eb" stroke-width="3" stroke-linecap="round"/><path d="M32 54 Q40 50 48 54" stroke="#e5e7eb" stroke-width="3" stroke-linecap="round"/></svg>`,
     eating: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="42" r="28" fill="#fb923c" fill-opacity="0.2" stroke="#fdba74" stroke-width="3"/><circle cx="30" cy="37" r="3.2" fill="#fff7ed"/><circle cx="50" cy="37" r="3.2" fill="#fff7ed"/><path d="M28 50 Q40 62 52 50" stroke="#fff7ed" stroke-width="3.2" stroke-linecap="round"/><path d="M60 16 L68 24 M66 14 L72 20" stroke="#fdba74" stroke-width="2.5" stroke-linecap="round"/></svg>`,
@@ -132,20 +102,15 @@
     if (!snapshot) return;
 
     const stateKey = snapshot.state || 'normal';
-    const theme = snapshot.theme || (config?.overlay?.newYearTheme ? 'newyear' : null);
-    const newYear = theme === 'newyear';
+    const theme = snapshot.theme || null;
     const deathGray = snapshot.isDead && snapshot.deathGrayscale !== false;
     const themeClass = theme ? ` theme-${theme}` : '';
-    root.className = `overlay-card state-${stateKey}${snapshot.isDead ? ' is-dead' : ''}${deathGray ? ' grayscale-death' : ''}${config?.overlay?.compactMode ? ' compact' : ''}${newYear ? ' newyear' : ''}${themeClass}`;
+    root.className = `overlay-card state-${stateKey}${snapshot.isDead ? ' is-dead' : ''}${deathGray ? ' grayscale-death' : ''}${config?.overlay?.compactMode ? ' compact' : ''}${themeClass}`;
     document.body.className = document.body.className.split(' ').filter((c) => !c.startsWith('theme-')).join(' ');
     if (theme) document.body.classList.add(`theme-${theme}`);
-    document.body.classList.toggle('newyear-theme', newYear);
-    const garlandEl = document.getElementById('garland');
-    if (garlandEl) garlandEl.classList.toggle('hidden', !newYear);
-    ensureSnow(newYear);
     const themeBadge = document.getElementById('theme-badge');
     if (themeBadge) {
-      const labels = { newyear: '🎄 Новый год', birthday: '🎂 День рождения!', halloween: '🎃 Хэллоуин', valentine: '💖 14 февраля', march8: '🌷 8 Марта' };
+      const labels = { birthday: '🎂 День рождения!' };
       themeBadge.textContent = labels[theme] || '';
       themeBadge.classList.toggle('hidden', !theme || !labels[theme]);
     }

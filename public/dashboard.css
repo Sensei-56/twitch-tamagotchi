@@ -726,86 +726,9 @@ select {
   font-size: 12.5px;
 }
 
-/* ===== Новогоднее оформление панели ===== */
-body.newyear-theme {
-  background:
-    radial-gradient(circle at 12% 0%, rgba(220, 38, 38, 0.16), transparent 40%),
-    radial-gradient(circle at 88% 100%, rgba(22, 163, 74, 0.14), transparent 42%),
-    var(--bg);
-}
-
-body.newyear-theme .topbar {
-  background:
-    linear-gradient(90deg, rgba(220, 38, 38, 0.22), rgba(255, 215, 0, 0.12), rgba(22, 163, 74, 0.22)),
-    var(--panel);
-  border-bottom: 2px solid rgba(255, 215, 0, 0.35);
-}
-
-body.newyear-theme .panel {
-  border-color: rgba(255, 215, 0, 0.22);
-}
-
-.dash-garland {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 14px;
-  z-index: 999;
-  pointer-events: none;
-  background:
-    radial-gradient(circle at 10px 5px, #ff4d4d 0 3.5px, transparent 4.5px),
-    radial-gradient(circle at 30px 9px, #ffd93d 0 3.5px, transparent 4.5px),
-    radial-gradient(circle at 50px 5px, #4ade80 0 3.5px, transparent 4.5px),
-    radial-gradient(circle at 70px 9px, #60a5fa 0 3.5px, transparent 4.5px),
-    radial-gradient(circle at 90px 5px, #f472b6 0 3.5px, transparent 4.5px);
-  background-size: 100px 14px;
-  background-repeat: repeat-x;
-  filter: drop-shadow(0 0 5px rgba(255, 220, 120, 0.7));
-  animation: dash-garland-blink 1.8s ease-in-out infinite alternate;
-}
-
-.dash-garland.hidden { display: none; }
-
-@keyframes dash-garland-blink {
-  from { opacity: 0.85; }
-  to { opacity: 1; }
-}
-
-.dash-snow {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 998;
-}
-
-.dash-snow .snowflake {
-  position: absolute;
-  top: -24px;
-  color: #fff;
-  text-shadow: 0 0 6px rgba(191, 219, 254, 0.9);
-  animation-name: dash-snow-fall;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-  user-select: none;
-}
-
-/* Праздничные темы панели (кроме новой годовой) */
+/* ===== Праздничная тема панели: День рождения ===== */
 body.theme-birthday { background: radial-gradient(circle at 12% 0%, rgba(236, 72, 153, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(250, 204, 21, 0.16), transparent 42%), var(--bg); }
 body.theme-birthday .topbar { background: linear-gradient(90deg, rgba(236, 72, 153, 0.22), rgba(250, 204, 21, 0.12)), var(--panel); border-bottom: 2px solid rgba(244, 114, 182, 0.4); }
-body.theme-halloween { background: radial-gradient(circle at 12% 0%, rgba(249, 115, 22, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(124, 58, 237, 0.18), transparent 42%), var(--bg); }
-body.theme-halloween .topbar { background: linear-gradient(90deg, rgba(249, 115, 22, 0.22), rgba(124, 58, 237, 0.16)), var(--panel); border-bottom: 2px solid rgba(249, 115, 22, 0.4); }
-body.theme-valentine { background: radial-gradient(circle at 12% 0%, rgba(244, 63, 94, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(251, 113, 133, 0.16), transparent 42%), var(--bg); }
-body.theme-valentine .topbar { background: linear-gradient(90deg, rgba(244, 63, 94, 0.22), rgba(251, 113, 133, 0.14)), var(--panel); border-bottom: 2px solid rgba(244, 63, 94, 0.4); }
-body.theme-march8 { background: radial-gradient(circle at 12% 0%, rgba(244, 114, 182, 0.2), transparent 40%), radial-gradient(circle at 88% 100%, rgba(52, 211, 153, 0.16), transparent 42%), var(--bg); }
-body.theme-march8 .topbar { background: linear-gradient(90deg, rgba(244, 114, 182, 0.22), rgba(52, 211, 153, 0.14)), var(--panel); border-bottom: 2px solid rgba(244, 114, 182, 0.4); }
-
-@keyframes dash-snow-fall {
-  0% { transform: translateY(0) translateX(0) rotate(0deg); }
-  50% { transform: translateY(55vh) translateX(18px) rotate(180deg); }
-  100% { transform: translateY(115vh) translateX(-12px) rotate(360deg); }
-}
 
 .event-weight-row .ew-info {
   display: flex;

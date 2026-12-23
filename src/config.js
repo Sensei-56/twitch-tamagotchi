@@ -12,8 +12,8 @@ const ASSETS_STATES_DIR = process.env.TAMAGOCHI_ASSETS_DIR
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 // Базовые слоты состояний + слоты событий (смерть, еда, игра, вода)
-const STATE_KEYS = ['happy', 'normal', 'bad', 'critical', 'dead', 'eating', 'playing', 'drinking', 'joy', 'dirty', 'sick'];
-const BASE_STATE_KEYS = ['happy', 'normal', 'bad', 'critical'];
+const STATE_KEYS = ['happy', 'normal', 'bad', 'sleep', 'critical', 'dead', 'eating', 'playing', 'drinking', 'joy', 'dirty', 'sick'];
+const BASE_STATE_KEYS = ['happy', 'normal', 'bad', 'sleep', 'critical'];
 const ALLOWED_IMAGE_EXTS = ['.png', '.gif', '.webp', '.jpg', '.jpeg', '.svg'];
 
 const DEFAULT_CONFIG = {
@@ -168,15 +168,13 @@ const DEFAULT_CONFIG = {
     showCommands: true,
     showCooldowns: true,
     compactMode: false,
-    theme: 'dark',
-    newYearTheme: false,
     // Отключённые слоты (не используются в оверлее)
     disabledSlots: [],
     // Сколько секунд показывать слот действия (еда/игра/вода)
     actionSlotSec: 5,
-    // Праздничная тема: auto — по дате, manual — выбранная вручную, off — без темы
+    // Праздничная тема (только День рождения): auto — по дате, manual — вручную, off — без темы
     themeMode: 'auto',
-    theme: 'newyear'
+    theme: 'birthday'
   }
 };
 

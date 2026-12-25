@@ -348,17 +348,82 @@
     const viewers = snapshot.topViewers || [];
     if (viewers.length === 0) {
       lbList.innerHTML = '<div class="muted">Пока никто не взаимодействовал с питомцем.</div>';
-      return;
+    } else {
+      viewers.forEach((v, idx) => {
+        const row = document.createElement('div');
+        row.className = 'leader-row';
+        row.innerHTML = `
+          <span class="leader-info">
+            <span class="leader-name"><b>#${idx + 1}</b> ${escapeAttr(v.name)}</span>
+            <span class="muted">⭐ ${v.score} · действий: ${v.actions} (критов: ${v.crits})</span>
+          </span>
+          <span class="leader-actions">
+            <button type="button" class="leader-menu-btn" title="Действия со зрителем">⋮</button>
+            <div class="leader-menu hidden">
+              <button type="button" class="menu-danger" data-leader-action="remove">🗑 Удалить из топа</button>
+              <button type="button" class="menu-danger" data-leader-action="ban">🚫 Забанить</button>
+            </div>
+          </span>
+        `;
+        const menuBtn = row.querySelector('.leader-menu-btn');
+        const menu = row.querySelector('.leader-menu');
+        menuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeLeaderMenus();
+          menu.classList.toggle('hidden');
+        });
+        menu.querySelector('[data-leader-action="remove"]').addEventListener('click', () => runLeaderAction('removeViewer', v.name));
+        menu.querySelector('[data-leader-action="ban"]').addEventListener('click', () => runLeaderAction('banViewer', v.name));
+        lbList.appendChild(row);
+      });
     }
-    viewers.forEach((v, idx) => {
-      const row = document.createElement('div');
-      row.className = 'leader-row';
-      row.innerHTML = `
-        <span><b>#${idx + 1}</b> ${v.name}</span>
-        <span class="muted">⭐ ${v.score} · действий: ${v.actions} (критов: ${v.crits})</span>
-      `;
-      lbList.appendChild(row);
-    });
+
+    const bannedList = document.getElementById('banned-list');
+    if (bannedList) {
+      const banned = snapshot.bannedViewers || [];
+      bannedList.innerHTML = '';
+      bannedList.classList.toggle('hidden', banned.length === 0);
+      if (banned.length) {
+        const title = document.createElement('div');
+        title.className = 'muted';
+        title.textContent = `🚫 Забаненные зрители (${banned.length}):`;
+        bannedList.appendChild(title);
+        banned.forEach((b) => {
+          const row = document.createElement('div');
+          row.className = 'banned-row';
+          row.innerHTML = `
+            <span class="leader-name">${escapeAttr(b.name)}</span>
+            <button type="button" class="btn btn-small" data-unban="${escapeAttr(b.name)}">Разбанить</button>
+          `;
+          row.querySelector('[data-unban]').addEventListener('click', async () => {
+            const res = await postJson('/api/admin', { op: 'unbanViewer', user: b.name });
+            if (res.ok) showBoxFeedback('admin-feedback', `✅ ${res.message}`);
+            else showBoxFeedback('admin-feedback', `⚠️ ${res.message || res.error || 'Ошибка'}`, true);
+          });
+          bannedList.appendChild(row);
+        });
+      }
+    }
+  }
+
+  function closeLeaderMenus() {
+    document.querySelectorAll('.leader-menu').forEach((m) => m.classList.add('hidden'));
+  }
+  document.addEventListener('click', () => closeLeaderMenus());
+
+  async function runLeaderAction(op, userName) {
+    closeLeaderMenus();
+    const label = op === 'banViewer'
+      ? `Забанить зрителя «${userName}»? Он больше не сможет кормить, играть и покупать награды.`
+      : `Удалить зрителя «${userName}» из топа заботы?`;
+    if (!window.confirm(label)) return;
+    const res = await postJson('/api/admin', { op, user: userName });
+    if (res.ok) {
+      showBoxFeedback('admin-feedback', `✅ ${res.message}`);
+      showFeedback(`✅ ${res.message}`);
+    } else {
+      showBoxFeedback('admin-feedback', `⚠️ ${res.message || res.error || 'Ошибка'}`, true);
+    }
   }
 
   async function uploadSlotFile(stateKey, file) {

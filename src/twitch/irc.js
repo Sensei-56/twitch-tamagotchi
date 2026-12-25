@@ -410,7 +410,7 @@ class TwitchChatClient {
 
     if (res.ok) {
       this._sendChatReply(channel, `${res.result.emoji} ${res.result.message}`);
-    } else if (res.error === 'cooldown' || res.error === 'pet_dead' || res.error === 'revive_not_in_top' || res.error === 'not_dead') {
+    } else if (res.error === 'cooldown' || res.error === 'pet_dead' || res.error === 'revive_not_in_top' || res.error === 'not_dead' || res.error === 'banned') {
       this._sendChatReply(channel, res.message);
     }
   }

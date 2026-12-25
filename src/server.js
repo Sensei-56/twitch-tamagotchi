@@ -184,7 +184,7 @@ function createApp(options = {}) {
         if (cp.replyInChat === false) return;
         if (result.ok && result.result) {
           chatClient.replyInChannel(`${result.result.emoji || '🎁'} ${result.result.message}`);
-        } else if (result.error === 'cooldown' || result.error === 'pet_dead' || result.error === 'feature_disabled' || result.error === 'revive_not_in_top') {
+        } else if (result.error === 'cooldown' || result.error === 'pet_dead' || result.error === 'feature_disabled' || result.error === 'revive_not_in_top' || result.error === 'banned') {
           chatClient.replyInChannel(`🎁 ${user}: ${result.message}`);
         }
       } catch {}
@@ -492,6 +492,18 @@ function createApp(options = {}) {
           }
           case 'clearTop': {
             sendJson(res, 200, { ok: true, snapshot: engine.clearTopViewers() });
+            break;
+          }
+          case 'removeViewer': {
+            sendJson(res, 200, engine.removeViewer(body.user));
+            break;
+          }
+          case 'banViewer': {
+            sendJson(res, 200, engine.banViewer(body.user));
+            break;
+          }
+          case 'unbanViewer': {
+            sendJson(res, 200, engine.unbanViewer(body.user));
             break;
           }
           case 'randomEvent': {

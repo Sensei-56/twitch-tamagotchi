@@ -446,6 +446,7 @@ function createInitialState(now = Date.now()) {
       perUser: {}
     },
     viewers: {},
+    bannedViewers: {},
     logs: []
   };
 }
@@ -507,6 +508,7 @@ class TamagotchiEngine {
           perUser: { ...((parsed.cooldowns && parsed.cooldowns.perUser) || {}) }
         },
         viewers: parsed.viewers || {},
+        bannedViewers: parsed.bannedViewers && typeof parsed.bannedViewers === 'object' ? parsed.bannedViewers : {},
         logs: Array.isArray(parsed.logs) ? parsed.logs.slice(0, 40) : []
       };
     } catch (err) {
@@ -1089,6 +1091,16 @@ class TamagotchiEngine {
     const now = customNow ?? this.now();
     const cfg = this.getConfig();
     const displayUser = String(user || 'Зритель').trim() || 'Зритель';
+    const normalizedUser = displayUser.toLowerCase();
+
+    // Забаненные зрители не могут взаимодействовать с питомцем
+    if (this.data.bannedViewers && this.data.bannedViewers[normalizedUser]) {
+      return {
+        ok: false,
+        error: 'banned',
+        message: `🚫 ${displayUser} забанен(а) и не может взаимодействовать с питомцем.`
+      };
+    }
 
     if (action === 'revive') {
       return this.revive({ user: displayUser, source, customNow: now });
@@ -1122,8 +1134,6 @@ class TamagotchiEngine {
         message: '❤️ Показатель «Здоровье и болезнь» выключен. Включи его: вкладка «⚙️ Экономика и Откаты» → «Дополнительные показатели».'
       };
     }
-
-    const normalizedUser = displayUser.toLowerCase();
 
     const shouldBypass =
       bypassCooldown ||
@@ -1368,6 +1378,10 @@ class TamagotchiEngine {
 
   resetPet() {
     const fresh = createInitialState(this.now());
+    // Топ заботы, очки и бан-лист не сбрасываются при сбросе питомца
+    fresh.viewers = this.data.viewers || {};
+    fresh.bannedViewers = this.data.bannedViewers || {};
+    fresh.careScore = this.data.careScore || 0;
     this.data = fresh;
     this._recomputeState(this.now());
     this._log('info', 'admin.resetPet', 'Сброс питомца');
@@ -1403,6 +1417,108 @@ class TamagotchiEngine {
     this._saveState();
     this.emit('admin_update');
     return this.getSnapshot();
+  }
+
+  _findViewerKey(user) {
+    const key = String(user || '').trim().toLowerCase();
+    if (!key) return null;
+    if (this.data.viewers[key]) return key;
+    for (const [k, v] of Object.entries(this.data.viewers || {})) {
+      if (String(v.name || '').trim().toLowerCase() === key) return k;
+    }
+    return null;
+  }
+
+  removeViewer(user) {
+    const key = this._findViewerKey(user);
+    if (!key) {
+      return { ok: false, error: 'viewer_not_found', message: `Зритель «${user}» не найден в топе.` };
+    }
+    const viewer = this.data.viewers[key];
+    delete this.data.viewers[key];
+    this.data.careScore = Math.max(0, (this.data.careScore || 0) - (viewer.score || 0));
+    this._log('info', 'admin.removeViewer', `Зритель удалён из топа: ${viewer.name}`, { score: viewer.score, actions: viewer.actions });
+    this._pushLog({
+      kind: 'system',
+      action: 'remove_viewer',
+      rarity: 'common',
+      title: 'Зритель удалён из топа',
+      message: `${viewer.name} удалён(а) из топа заботы (снято ${viewer.score} очк.).`,
+      user: 'Система',
+      source: 'dashboard',
+      deltas: {}
+    });
+    this._saveState();
+    this.emit('admin_update');
+    return {
+      ok: true,
+      message: `Зритель ${viewer.name} удалён из топа (снято ${viewer.score} очк.).`,
+      snapshot: this.getSnapshot()
+    };
+  }
+
+  banViewer(user) {
+    const rawName = String(user || '').trim();
+    const key = this._findViewerKey(rawName) || rawName.toLowerCase();
+    if (!key) {
+      return { ok: false, error: 'invalid_user', message: 'Не указан зритель для бана.' };
+    }
+    const viewer = this.data.viewers[key];
+    const name = viewer?.name || rawName;
+    if (viewer) {
+      delete this.data.viewers[key];
+      this.data.careScore = Math.max(0, (this.data.careScore || 0) - (viewer.score || 0));
+    }
+    this.data.bannedViewers = {
+      ...(this.data.bannedViewers || {}),
+      [key]: { name, bannedAt: this.now() }
+    };
+    if (this.data.cooldowns?.perUser) delete this.data.cooldowns.perUser[key];
+    this._log('warn', 'admin.banViewer', `Зритель забанен: ${name}`, { score: viewer?.score || 0 });
+    this._pushLog({
+      kind: 'system',
+      action: 'ban_viewer',
+      rarity: 'fail',
+      title: 'Зритель забанен',
+      message: `${name} забанен(а) — его/её команды и награды больше не действуют.`,
+      user: 'Система',
+      source: 'dashboard',
+      deltas: {}
+    });
+    this._saveState();
+    this.emit('admin_update');
+    return {
+      ok: true,
+      message: `${name} забанен(а): команды и награды этого зрителя игнорируются.`,
+      snapshot: this.getSnapshot()
+    };
+  }
+
+  unbanViewer(user) {
+    const key = String(user || '').trim().toLowerCase();
+    if (!key || !this.data.bannedViewers || !this.data.bannedViewers[key]) {
+      return { ok: false, error: 'not_banned', message: `Зритель «${user}» не найден в бан-листе.` };
+    }
+    const name = this.data.bannedViewers[key].name || user;
+    delete this.data.bannedViewers[key];
+    this._log('info', 'admin.unbanViewer', `Зритель разбанен: ${name}`);
+    this._pushLog({
+      kind: 'system',
+      action: 'unban_viewer',
+      rarity: 'common',
+      title: 'Зритель разбанен',
+      message: `${name} снова может взаимодействовать с питомцем.`,
+      user: 'Система',
+      source: 'dashboard',
+      deltas: {}
+    });
+    this._saveState();
+    this.emit('admin_update');
+    return {
+      ok: true,
+      message: `${name} разбанен(а).`,
+      snapshot: this.getSnapshot()
+    };
   }
 
   getTopViewers(limit = 10) {
@@ -1506,6 +1622,7 @@ class TamagotchiEngine {
       timeScale: cfg.pet.timeScale,
       cooldowns,
       topViewers: this.getTopViewers(10),
+      bannedViewers: Object.values(this.data.bannedViewers || {}),
       logs: this.data.logs.slice(0, 20),
       serverNow: now
     };

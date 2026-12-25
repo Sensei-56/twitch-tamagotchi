@@ -373,6 +373,61 @@ test('clearTopViewers resets leaderboard and care score', () => {
   assert.match(engine.getTopChatSummary(), /пуста/);
 });
 
+test('resetPet keeps the care leaderboard', () => {
+  const { engine } = makeEngine();
+  engine.performAction({ action: 'feed', user: 'Alice', bypassCooldown: true });
+  engine.performAction({ action: 'pet', user: 'Bob', bypassCooldown: true });
+  const before = engine.getSnapshot();
+  const snap = engine.resetPet();
+  assert.equal(snap.topViewers.length, 2);
+  assert.equal(snap.topViewers[0].name, 'Alice');
+  assert.equal(snap.careScore, before.careScore);
+  assert.equal(snap.needs.satiety, 78);
+});
+
+test('removeViewer removes one viewer and adjusts care score', () => {
+  const { engine } = makeEngine();
+  engine.performAction({ action: 'feed', user: 'Alice', bypassCooldown: true });
+  engine.performAction({ action: 'pet', user: 'Bob', bypassCooldown: true });
+  const aliceScore = engine.getSnapshot().topViewers.find((v) => v.name === 'Alice').score;
+  const totalBefore = engine.getSnapshot().careScore;
+
+  const res = engine.removeViewer('alice');
+  assert.equal(res.ok, true);
+  assert.deepEqual(engine.getSnapshot().topViewers.map((v) => v.name), ['Bob']);
+  assert.equal(engine.getSnapshot().careScore, totalBefore - aliceScore);
+
+  const missing = engine.removeViewer('Nobody');
+  assert.equal(missing.ok, false);
+  assert.equal(missing.error, 'viewer_not_found');
+});
+
+test('banViewer blocks actions, removes from top, unban restores access', () => {
+  const { engine, cfg } = makeEngine();
+  cfg.pet.randomEvents.enabled = false;
+  engine.performAction({ action: 'feed', user: 'Alice', bypassCooldown: true });
+  engine.performAction({ action: 'pet', user: 'Bob', bypassCooldown: true });
+
+  const ban = engine.banViewer('Alice');
+  assert.equal(ban.ok, true);
+  assert.deepEqual(engine.getSnapshot().topViewers.map((v) => v.name), ['Bob']);
+  assert.equal(engine.getSnapshot().bannedViewers.length, 1);
+  assert.equal(engine.getSnapshot().bannedViewers[0].name, 'Alice');
+
+  const blocked = engine.performAction({ action: 'feed', user: 'Alice', bypassCooldown: true });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.error, 'banned');
+  const blockedRevive = engine.performAction({ action: 'revive', user: 'Alice', source: 'chat' });
+  assert.equal(blockedRevive.ok, false);
+  assert.equal(blockedRevive.error, 'banned');
+
+  const unban = engine.unbanViewer('alice');
+  assert.equal(unban.ok, true);
+  assert.equal(engine.getSnapshot().bannedViewers.length, 0);
+  const allowed = engine.performAction({ action: 'feed', user: 'Alice', bypassCooldown: true });
+  assert.equal(allowed.ok, true);
+});
+
 test('wash/heal are rejected with feature_disabled when their feature is off', () => {
   const { engine, cfg } = makeEngine({ rngVal: 0.2 });
   cfg.pet.features = { cleanliness: false, health: false };

@@ -32,7 +32,8 @@ const DEFAULT_CONFIG = {
       hydration: 2.1,
       mood: 1.2,
       energy: 1.4,
-      cleanliness: 1.3
+      cleanliness: 1.3,
+      health: 0.5
     },
     // Дополнительные показатели (можно включать/отключать)
     features: {
@@ -40,6 +41,15 @@ const DEFAULT_CONFIG = {
       cleanliness: false,
       // Здоровье и болезнь: падает от голода/грязи, лечится !лечить
       health: false
+    },
+    // Настройки здоровья и болезни (независимы от остальных показателей)
+    health: {
+      // Дополнительное падение здоровья, пока питомец болеет (в минуту при x1)
+      sickDecayPerMinute: 0.4,
+      // Порог болезни: здоровье ниже этого значения — питомец заболевает
+      sickThreshold: 45,
+      // Порог выздоровления: здоровье не ниже этого значения — питомец здоров
+      recoverThreshold: 85
     },
     // Интервал проверки случайных мини-событий (в секундах)
     randomEventIntervalSec: 120,
@@ -240,6 +250,7 @@ function resetEconomySettings(config) {
   config.death = defaults.death;
   config.pet.decayPerMinute = defaults.pet.decayPerMinute;
   config.pet.features = defaults.pet.features;
+  config.pet.health = defaults.pet.health;
   return config;
 }
 

@@ -404,6 +404,7 @@
             <label><span>💖 Настроение / мин:</span><input type="number" step="0.1" min="0" max="20" id="cfg-decay-mood" /></label>
             <label><span>⚡ Энергия / мин:</span><input type="number" step="0.1" min="0" max="20" id="cfg-decay-energy" /></label>
             <label><span>🧼 Чистота / мин (если включена):</span><input type="number" step="0.1" min="0" max="20" id="cfg-decay-cleanliness" /></label>
+            <label><span>❤️ Здоровье / мин (если включено):</span><input type="number" step="0.1" min="0" max="20" id="cfg-decay-health" /></label>
           </div>
 
           <h3 class="subhead">Дополнительные показатели (можно включать/отключать):</h3>
@@ -414,9 +415,26 @@
             </label>
             <label class="check-inline span-2">
               <input type="checkbox" id="cfg-feat-health" />
-              <span>❤️ Здоровье и болезнь — падает от голода/жажды/грязи, болезнь лечится командой !лечить (слот «заболел»)</span>
+              <span>❤️ Здоровье и болезнь — независимый показатель: падает со своей скоростью, лечится командой !лечить (слот «заболел»)</span>
             </label>
           </div>
+
+          <h3 class="subhead">❤️ Настройка здоровья и болезни:</h3>
+          <div class="form-grid">
+            <label>
+              <span>Доп. падение при болезни (в минуту):</span>
+              <input type="number" step="0.1" min="0" max="20" id="cfg-health-sickdecay" />
+            </label>
+            <label>
+              <span>Порог болезни (здоровье ниже, %):</span>
+              <input type="number" min="1" max="99" id="cfg-health-sickthr" />
+            </label>
+            <label>
+              <span>Порог выздоровления (здоровье не ниже, %):</span>
+              <input type="number" min="2" max="100" id="cfg-health-recoverthr" />
+            </label>
+          </div>
+          <p class="help-text">Здоровье не зависит от голода, жажды и чистоты: падает только со своей скоростью (в минуту при x1, во сне медленнее). Пока питомец болеет, добавляется доп. падение. Болезнь начинается ниже порога болезни и проходит при достижении порога выздоровления (например, после !лечить).</p>
 
           <h3 class="subhead">🎲 Настройка случайных событий:</h3>
           <div class="form-grid">
@@ -520,8 +538,8 @@
           </div>
 
           <div class="form-actions">
+            <button id="btn-reset-economy" type="button" class="btn btn-danger" title="Сбросить откаты, команды, скорость падения, доп. показатели, здоровье и смерть к значениям по умолчанию. Случайные события не затрагиваются.">♻️ Сбросить экономику по умолчанию</button>
             <button id="btn-save-balance" class="btn btn-primary">Сохранить настройки экономики</button>
-            <button id="btn-reset-economy" type="button" class="btn btn-danger" title="Сбросить откаты, команды, скорость падения, доп. показатели и смерть к значениям по умолчанию. Случайные события не затрагиваются.">♻️ Сбросить экономику по умолчанию</button>
           </div>
         </div>
       </div>

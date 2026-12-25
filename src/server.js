@@ -545,6 +545,23 @@ function createApp(options = {}) {
     if (req.method === 'POST' && pathname === '/api/config') {
       try {
         const body = await readJsonBody(req);
+        // Нормализация настроек здоровья
+        if (body.pet?.decayPerMinute && body.pet.decayPerMinute.health !== undefined) {
+          body.pet.decayPerMinute.health = Math.max(0, Math.min(20, Number(body.pet.decayPerMinute.health) || 0));
+        }
+        if (body.pet?.health && typeof body.pet.health === 'object') {
+          const sickDecay = Number(body.pet.health.sickDecayPerMinute);
+          const sickThreshold = Number(body.pet.health.sickThreshold);
+          const recoverThreshold = Number(body.pet.health.recoverThreshold);
+          const normSick = Number.isFinite(sickDecay) ? Math.max(0, Math.min(20, sickDecay)) : 0.4;
+          const normSickThr = Number.isFinite(sickThreshold) ? Math.max(1, Math.min(99, Math.round(sickThreshold))) : 45;
+          const normRecoverThr = Number.isFinite(recoverThreshold) ? Math.max(1, Math.min(100, Math.round(recoverThreshold))) : 85;
+          body.pet.health = {
+            sickDecayPerMinute: normSick,
+            sickThreshold: normSickThr,
+            recoverThreshold: Math.max(normSickThr + 1, normRecoverThr)
+          };
+        }
         // Нормализация пользовательских случайных событий и наград
         if (body.pet?.randomEvents && Array.isArray(body.pet.randomEvents.custom)) {
           const cleaned = [];

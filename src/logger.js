@@ -92,6 +92,7 @@ function economySummary(config = {}) {
     tickIntervalMs: pet.tickIntervalMs,
     decayPerMinute: pet.decayPerMinute,
     features: pet.features,
+    health: pet.health,
     death: {
       enabled: death.enabled,
       criticalThreshold: death.criticalThreshold,

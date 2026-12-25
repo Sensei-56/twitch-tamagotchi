@@ -474,10 +474,12 @@ class TamagotchiEngine {
     const cfg = this.getConfig();
     if (!cfg.pet.features?.health) return;
     const health = this.data.needs.health ?? 100;
-    if (!this.data.sick && health < 45) {
+    const sickThreshold = clamp(cfg.pet.health?.sickThreshold ?? 45, 1, 99);
+    const recoverThreshold = clamp(cfg.pet.health?.recoverThreshold ?? 85, sickThreshold + 1, 100);
+    if (!this.data.sick && health < sickThreshold) {
       this.data.sick = true;
       this.data.sickSinceAt = now;
-    } else if (this.data.sick && health >= 85) {
+    } else if (this.data.sick && health >= recoverThreshold) {
       this.data.sick = false;
       this.data.sickSinceAt = 0;
     }
@@ -894,7 +896,7 @@ class TamagotchiEngine {
       n.energy = round1(clamp(n.energy - base.energy * (n.satiety < 20 ? 1.35 : 1) * minutes));
     }
 
-    // Чистота и здоровье (если включены в настройках)
+    // Чистота (если включена в настройках)
     const features = cfg.pet.features || {};
     if (features.cleanliness) {
       const cleanDecay = base.cleanliness ?? 1.3;
@@ -904,23 +906,18 @@ class TamagotchiEngine {
         n.mood = round1(clamp(n.mood - 1.2 * minutes));
       }
     }
+    // Здоровье — независимый показатель: падает только само по себе с заданной скоростью
     if (features.health) {
-      // Здоровье падает, если питомец голоден, хочет пить или грязный
-      let healthDelta = 0;
-      if (n.satiety < 20) healthDelta -= 1.5 * minutes;
-      if (n.hydration < 20) healthDelta -= 1.5 * minutes;
-      if (features.cleanliness && (n.cleanliness ?? 80) < 15) healthDelta -= 1.0 * minutes;
-      if (healthDelta !== 0) {
-        n.health = round1(clamp((n.health ?? 100) + healthDelta));
-      }
-      // Болезнь бьёт по настроению и энергии
+      const healthDecay = base.health ?? 0.5;
+      n.health = round1(clamp((n.health ?? 100) - healthDecay * (sleeping ? 0.4 : 1) * minutes));
+      // Болезнь: пока питомец болеет, здоровье дополнительно снижается
       if (this.data.sick) {
-        n.mood = round1(clamp(n.mood - 0.8 * minutes));
-        n.energy = round1(clamp(n.energy - 0.6 * minutes));
-        // Без лечения здоровье продолжает медленно падать
-        n.health = round1(clamp((n.health ?? 100) - 0.4 * minutes));
+        const sickDecay = Math.max(0, Number(cfg.pet.health?.sickDecayPerMinute ?? 0.4) || 0);
+        if (sickDecay > 0) {
+          n.health = round1(clamp((n.health ?? 100) - sickDecay * minutes));
+        }
       }
-      // Болезнь: если здоровье упало ниже 45 — питомец заболевает; при здоровье >= 85 — выздоравливает
+      // Болезнь: здоровье ниже порога — питомец заболевает; не ниже порога выздоровления — выздоравливает
       this._syncSickness(now);
       if (!sickBefore && this.data.sick) {
         this._log('warn', 'health.sick', 'Питомец заболел', { health: n.health, satiety: n.satiety, hydration: n.hydration, cleanliness: n.cleanliness });
@@ -1238,16 +1235,8 @@ class TamagotchiEngine {
     if (healthApplied) {
       const n2 = this.data.needs;
       n2.health = round1(clamp((n2.health ?? 100) + outcome.health));
-      if (this.data.sick && n2.health >= 85) {
-        this.data.sick = false;
-        this.data.sickSinceAt = 0;
-      }
     }
-    // Мытьё снимает болезнь, если здоровье уже восстановилось
-    if (action === 'wash' && features.health && this.data.sick && this.data.needs.health >= 70) {
-      this.data.sick = false;
-      this.data.sickSinceAt = 0;
-    }
+    if (features.health) this._syncSickness(now);
 
     // Запись откатов (если это не обход и не мгновенная пропуск-кнопка)
     if (!shouldBypass) {

@@ -739,8 +739,12 @@
     document.getElementById('cfg-decay-mood').value = cfg.pet?.decayPerMinute?.mood ?? 1.2;
     document.getElementById('cfg-decay-energy').value = cfg.pet?.decayPerMinute?.energy ?? 1.4;
     document.getElementById('cfg-decay-cleanliness').value = cfg.pet?.decayPerMinute?.cleanliness ?? 1.3;
+    document.getElementById('cfg-decay-health').value = cfg.pet?.decayPerMinute?.health ?? 0.5;
     document.getElementById('cfg-feat-cleanliness').checked = Boolean(cfg.pet?.features?.cleanliness);
     document.getElementById('cfg-feat-health').checked = Boolean(cfg.pet?.features?.health);
+    document.getElementById('cfg-health-sickdecay').value = cfg.pet?.health?.sickDecayPerMinute ?? 0.4;
+    document.getElementById('cfg-health-sickthr').value = cfg.pet?.health?.sickThreshold ?? 45;
+    document.getElementById('cfg-health-recoverthr').value = cfg.pet?.health?.recoverThreshold ?? 85;
 
     // Случайные события
     const reCfg = cfg.pet?.randomEvents || {};
@@ -1161,12 +1165,22 @@
           hydration: Number(document.getElementById('cfg-decay-hydration').value) || 0,
           mood: Number(document.getElementById('cfg-decay-mood').value) || 0,
           energy: Number(document.getElementById('cfg-decay-energy').value) || 0,
-          cleanliness: Number(document.getElementById('cfg-decay-cleanliness').value) || 0
+          cleanliness: Number(document.getElementById('cfg-decay-cleanliness').value) || 0,
+          health: Math.max(0, Math.min(20, Number(document.getElementById('cfg-decay-health').value) || 0))
         },
         features: {
           cleanliness: document.getElementById('cfg-feat-cleanliness').checked,
           health: document.getElementById('cfg-feat-health').checked
         },
+        health: (() => {
+          const sickThr = Math.max(1, Math.min(99, Math.round(Number(document.getElementById('cfg-health-sickthr').value) || 45)));
+          const recoverThr = Math.max(sickThr + 1, Math.min(100, Math.round(Number(document.getElementById('cfg-health-recoverthr').value) || 85)));
+          return {
+            sickDecayPerMinute: Math.max(0, Math.min(20, Number(document.getElementById('cfg-health-sickdecay').value) || 0)),
+            sickThreshold: sickThr,
+            recoverThreshold: recoverThr
+          };
+        })(),
         randomEventIntervalSec: Math.max(15, Number(document.getElementById('cfg-re-interval').value) || 120),
         randomEventChance: Math.max(0, Math.min(100, Number(document.getElementById('cfg-re-chance').value) || 0)) / 100,
         randomEvents: {
@@ -1234,7 +1248,7 @@
   });
 
   document.getElementById('btn-reset-economy').addEventListener('click', async () => {
-    if (!window.confirm('Сбросить настройки экономики к значениям по умолчанию?\n\nБудут сброшены: откаты, команды чата, скорость падения потребностей, дополнительные показатели (чистота/здоровье), настройки смерти и воскрешения.\n\nНастройки случайных событий (включая свои события и веса), имя и дата рождения питомца, настройки оверлея и Twitch не изменятся.')) return;
+    if (!window.confirm('Сбросить настройки экономики к значениям по умолчанию?\n\nБудут сброшены: откаты, команды чата, скорость падения потребностей, дополнительные показатели (чистота/здоровье), настройки здоровья и болезни, настройки смерти и воскрешения.\n\nНастройки случайных событий (включая свои события и веса), имя и дата рождения питомца, настройки оверлея и Twitch не изменятся.')) return;
     const res = await postJson('/api/admin', { op: 'resetEconomy' });
     if (res.ok) {
       configDirty = false;

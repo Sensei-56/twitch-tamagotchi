@@ -266,10 +266,20 @@ test('cleanliness decays, wash action raises it, dirty state when low', () => {
   assert.ok(engine.getSnapshot().needs.cleanliness > 10);
 });
 
-test('health drops when hungry, sickness appears, heal raises health', () => {
+test('health decays independently of other needs, sickness appears, heal raises health', () => {
   const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
   cfg.pet.features = { cleanliness: false, health: true };
-  engine.setNeeds({ satiety: 10, hydration: 10, health: 100 });
+  cfg.pet.decayPerMinute.health = 0.5;
+  // Голод и жажда не влияют на здоровье: оно падает только со своей скоростью
+  engine.setNeeds({ satiety: 10, hydration: 10, mood: 80, energy: 80, health: 100 });
+  advanceMs(10 * 60_000);
+  engine.tick();
+  const afterHungry = engine.getSnapshot().needs.health;
+  assert.ok(afterHungry < 100, `expected health decay, got ${afterHungry}`);
+  assert.ok(afterHungry > 90, `health should not depend on hunger, got ${afterHungry}`);
+
+  // Полностью сытый и напоенный питомец теряет здоровье с той же скоростью
+  engine.setNeeds({ satiety: 100, hydration: 100, mood: 80, energy: 80, health: 100 });
   advanceMs(30 * 60_000);
   engine.tick();
   const snap = engine.getSnapshot();
@@ -285,13 +295,58 @@ test('health drops when hungry, sickness appears, heal raises health', () => {
   assert.ok(engine.getSnapshot().needs.health > 30);
 });
 
-test('health does not passively recover when needs are fine', () => {
+test('health decays passively over time and is independent of other needs', () => {
   const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
   cfg.pet.features = { cleanliness: false, health: true };
+  cfg.pet.decayPerMinute.health = 0.5;
   engine.setNeeds({ satiety: 90, hydration: 90, mood: 90, energy: 90, health: 60 });
   advanceMs(60_000);
   engine.tick();
+  assert.equal(engine.getSnapshot().needs.health, 59.5);
+});
+
+test('health settings control decay, sickness thresholds and recovery', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: false, health: true };
+  cfg.pet.decayPerMinute.health = 1;
+  cfg.pet.health = { sickDecayPerMinute: 0.5, sickThreshold: 60, recoverThreshold: 90 };
+  engine.setNeeds({ satiety: 90, hydration: 90, mood: 90, energy: 90, health: 61 });
+  advanceMs(60_000);
+  engine.tick();
+  // 61 - 1 = 60: не ниже порога болезни (60) — ещё здоров
   assert.equal(engine.getSnapshot().needs.health, 60);
+  assert.equal(engine.getSnapshot().sick, false);
+
+  advanceMs(60_000);
+  engine.tick();
+  // 60 - 1 = 59: ниже порога болезни — заболел
+  assert.equal(engine.getSnapshot().sick, true);
+
+  // Пока болеет, здоровье падает быстрее: 59 - 1 - 0.5 = 57.5
+  advanceMs(60_000);
+  engine.tick();
+  assert.equal(engine.getSnapshot().needs.health, 57.5);
+
+  // Выздоровление только при достижении порога 90
+  engine.setNeeds({ health: 89 });
+  assert.equal(engine.getSnapshot().sick, true);
+  engine.setNeeds({ health: 90 });
+  assert.equal(engine.getSnapshot().sick, false);
+});
+
+test('sickness does not affect mood or energy, washing does not cure', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: true, health: true };
+  cfg.pet.decayPerMinute = { satiety: 0, hydration: 0, mood: 0, energy: 0, cleanliness: 0, health: 0 };
+  engine.setNeeds({ satiety: 90, hydration: 90, mood: 80, energy: 80, cleanliness: 50, health: 30 });
+  assert.equal(engine.getSnapshot().sick, true);
+  advanceMs(60_000);
+  engine.tick();
+  assert.equal(engine.getSnapshot().needs.mood, 80);
+  assert.equal(engine.getSnapshot().needs.energy, 80);
+  const wash = engine.performAction({ action: 'wash', user: 'Tester', bypassCooldown: true });
+  assert.equal(wash.ok, true);
+  assert.equal(engine.getSnapshot().sick, true);
 });
 
 test('health can trigger death like other needs when death is enabled', () => {
@@ -516,6 +571,7 @@ test('resetEconomySettings restores defaults but keeps random events, pet identi
   cfg.pet.birthday = '03-15';
   cfg.pet.decayPerMinute = { satiety: 0.1, hydration: 0.1, mood: 0.1, energy: 0.1, cleanliness: 0.1 };
   cfg.pet.features = { cleanliness: true, health: true };
+  cfg.pet.health = { sickDecayPerMinute: 5, sickThreshold: 70, recoverThreshold: 95 };
   cfg.pet.randomEventIntervalSec = 30;
   cfg.pet.randomEventChance = 0.9;
   cfg.pet.randomEvents = {
@@ -540,6 +596,7 @@ test('resetEconomySettings restores defaults but keeps random events, pet identi
   assert.deepEqual(out.death, DEFAULT_CONFIG.death);
   assert.deepEqual(out.pet.decayPerMinute, DEFAULT_CONFIG.pet.decayPerMinute);
   assert.deepEqual(out.pet.features, DEFAULT_CONFIG.pet.features);
+  assert.deepEqual(out.pet.health, DEFAULT_CONFIG.pet.health);
 
   // Не затрагиваются: случайные события, имя/дата рождения, оверлей, Twitch
   assert.deepEqual(out.pet.randomEvents, {

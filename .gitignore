@@ -10,6 +10,7 @@ dist/
 # Локальные данные и секреты (токены Twitch, состояние питомца)
 data/config.json
 data/state.json
+data/logs/
 data/*.bak
 data/*.tmp
 

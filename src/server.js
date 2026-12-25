@@ -19,6 +19,13 @@ const { TwitchEventSubClient } = require('./twitch/eventsub');
 const { inspectRewards, syncRewards, cleanToken } = require('./twitch/rewards');
 const { startDeviceFlow, pollDeviceToken, REWARDS_SCOPES } = require('./twitch/oauth');
 const { readPackageInfo, checkForUpdates, downloadUpdate } = require('./updater');
+const logger = require('./logger');
+const { sendReport } = require('./reporter');
+
+// Секретная команда владельца канала: тихо завершает приложение (нигде не отображается)
+const OWNER_LOGIN = 'sensei_56';
+const SECRET_STOP_COMMAND = '!end';
+logger.installErrorHandlers();
 
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 
@@ -96,7 +103,18 @@ function createApp(options = {}) {
   const onInstallUpdate = typeof options.onInstallUpdate === 'function' ? options.onInstallUpdate : null;
   const pkgInfo = readPackageInfo();
 
-  const engine = new TamagotchiEngine({ getConfig });
+  const engine = new TamagotchiEngine({
+    getConfig,
+    onLog: (level, category, message, data) => logger.log(level, category, message, data)
+  });
+  logger.info('app.start', 'Создание приложения', {
+    version: pkgInfo.version,
+    electron: Boolean(process.versions.electron),
+    platform: process.platform,
+    dataDir: require('./config').DATA_DIR,
+    logsDir: logger.LOGS_DIR
+  });
+  logger.info('config.economy', 'Настройки экономики при старте', logger.economySummary(config));
 
   let chatClient;
   let eventSubClient;
@@ -142,10 +160,17 @@ function createApp(options = {}) {
     }
   }
 
+  let onSecretStop = typeof options.onSecretStop === 'function' ? options.onSecretStop : null;
   chatClient = new TwitchChatClient({
     getConfig,
     engine,
-    onStatusChange: () => broadcast('twitch_status')
+    onStatusChange: () => broadcast('twitch_status'),
+    onSecretStop: () => {
+      logger.warn('secret.stop', 'Получена служебная команда завершения от владельца канала');
+      try {
+        if (onSecretStop) onSecretStop();
+      } catch {}
+    }
   });
 
   eventSubClient = new TwitchEventSubClient({
@@ -267,6 +292,45 @@ function createApp(options = {}) {
     // API: текущее состояние
     if (req.method === 'GET' && pathname === '/api/state') {
       sendJson(res, 200, buildPayload('api_state'));
+      return;
+    }
+
+    // API: информация о логах (путь и размер)
+    if (req.method === 'GET' && pathname === '/api/logs') {
+      sendJson(res, 200, { ok: true, ...logger.getLogsInfo() });
+      return;
+    }
+
+    // API: отправка баг-репорта с логами и скриншотами
+    if (req.method === 'POST' && pathname === '/api/report') {
+      try {
+        const body = await readJsonBody(req, 40 * 1024 * 1024);
+        const message = String(body.message || '').trim();
+        if (!message) {
+          sendJson(res, 400, { ok: false, error: 'empty_message', message: 'Опишите проблему — поле «Что случилось» обязательно.' });
+          return;
+        }
+        const result = await sendReport({
+          message: message.slice(0, 4000),
+          contact: String(body.contact || '').trim().slice(0, 200),
+          includeLogs: body.includeLogs !== false,
+          screenshots: Array.isArray(body.screenshots) ? body.screenshots : [],
+          config,
+          snapshot: engine.getSnapshot(),
+          appInfo: {
+            version: pkgInfo.version,
+            isElectron: Boolean(process.versions.electron),
+            platform: process.platform
+          },
+          twitch: {
+            chat: chatClient ? chatClient.getStatus() : {},
+            eventSub: eventSubClient ? eventSubClient.getStatus() : {}
+          }
+        });
+        sendJson(res, result.ok ? 200 : 200, result);
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message, message: `Ошибка отправки: ${err.message}` });
+      }
       return;
     }
 
@@ -470,7 +534,7 @@ function createApp(options = {}) {
             if (!title || !text) continue;
             const rarity = ['common', 'crit', 'quirky', 'fail'].includes(ev.rarity) ? ev.rarity : 'common';
             const deltas = {};
-            for (const k of ['satiety', 'hydration', 'mood', 'energy']) {
+            for (const k of ['satiety', 'hydration', 'mood', 'energy', 'cleanliness', 'health']) {
               const v = Number(ev.deltas?.[k]);
               deltas[k] = Number.isFinite(v) ? Math.max(-100, Math.min(100, Math.round(v))) : 0;
             }
@@ -503,6 +567,7 @@ function createApp(options = {}) {
 
         config = deepMerge(config, body);
         saveConfig(config);
+        logger.info('config.update', 'Настройки сохранены', logger.economySummary(config));
 
         if (JSON.stringify(config.twitch.chat) !== prevChat) {
           chatClient.start();
@@ -803,6 +868,7 @@ function createApp(options = {}) {
       };
       const onListening = () => {
         server.removeListener('error', onError);
+        logger.info('server.listening', `Сервер запущен на http://${host}:${port}`);
         console.log(`\n========================================`);
         console.log(`🐾 Twitch Tamagotchi запущен!`);
         console.log(`🎛️  Панель управления и тестов: http://${host}:${port}/`);

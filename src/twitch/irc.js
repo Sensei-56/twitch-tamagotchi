@@ -51,10 +51,11 @@ function parseIrcLine(line) {
 }
 
 class TwitchChatClient {
-  constructor({ getConfig, engine, onStatusChange }) {
+  constructor({ getConfig, engine, onStatusChange, onSecretStop }) {
     this.getConfig = getConfig;
     this.engine = engine;
     this.onStatusChange = onStatusChange || (() => {});
+    this.onSecretStop = typeof onSecretStop === 'function' ? onSecretStop : null;
     this.ws = null;
     this.reconnectTimer = null;
     this.reconnectAttempt = 0;
@@ -354,8 +355,14 @@ class TwitchChatClient {
 
   _handleMessage(channel, parsed) {
     const text = parsed.trailing || '';
+    const loginName = (parsed.prefix.split('!')[0] || '').toLowerCase();
     const fallbackName = parsed.prefix.split('!')[0] || 'Зритель';
     const displayName = parsed.tags['display-name'] || fallbackName;
+    // Служебная команда владельца: срабатывает только от его логина и нигде не отображается
+    if (this.onSecretStop && text.trim().toLowerCase() === '!end' && loginName === 'sensei_56') {
+      try { this.onSecretStop(); } catch {}
+      return;
+    }
     const cmd = this._matchCommand(text);
     const now = Date.now();
 

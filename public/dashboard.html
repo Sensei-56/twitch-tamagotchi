@@ -558,6 +558,33 @@
         <div class="panel">
           <div class="panel-head"><h2>Частые вопросы</h2></div>
           <div class="faq-list">
+            <details class="faq-item" id="faq-bug-report">
+              <summary>🐞 Нашёл баг или что-то не работает — как сообщить?</summary>
+              <p>Опиши проблему в форме ниже и нажми <b>«Отправить репорт»</b>. Вместе с репортом уйдут свежие логи приложения и настройки экономики (без токенов), а также прикреплённые скриншоты. Если указать e-mail — ответ придёт прямо на него.</p>
+              <form id="report-form" class="report-form" autocomplete="off">
+                <label class="span-2">
+                  <span>Что случилось?</span>
+                  <textarea id="report-message" rows="4" maxlength="4000" placeholder="Опишите баг: что делали, что ожидали и что произошло на самом деле"></textarea>
+                </label>
+                <label>
+                  <span>Ваш e-mail или Discord (необязательно):</span>
+                  <input type="text" id="report-contact" maxlength="200" placeholder="name@example.com" />
+                </label>
+                <label>
+                  <span>Скриншоты (до 5 файлов, до 4 МБ каждый):</span>
+                  <input type="file" id="report-screenshots" accept="image/png,image/jpeg,image/webp,image/gif" multiple />
+                </label>
+                <label class="check-inline span-2">
+                  <input type="checkbox" id="report-include-logs" checked />
+                  <span>Приложить логи приложения (рекомендуется) — хранятся в <code>%APPDATA%\\TwitchTamagotchi\\logs</code></span>
+                </label>
+                <div class="admin-row span-2">
+                  <button id="btn-report-send" type="submit" class="btn btn-accent">📨 Отправить репорт</button>
+                  <span id="report-log-path" class="muted"></span>
+                </div>
+              </form>
+              <div id="report-result" class="feedback hidden"></div>
+            </details>
             <details class="faq-item">
               <summary>Где задать цены наград в баллах канала?</summary>
               <p>Вкладка «📡 Twitch (Чат + Баллы)» → блок «Сопоставление названий наград, действий и цен в баллах». Справа от названия и действия у каждой награды есть поле цены. После изменения нажми «Сохранить и переподключить Twitch», затем «Добавить награды на канал» (если награды уже есть — кнопка станет «Обновить цены наград»).</p>
@@ -578,7 +605,7 @@
             </details>
             <details class="faq-item">
               <summary>Где хранятся настройки и состояние питомца?</summary>
-              <p>В настольном приложении — в <code>%APPDATA%\TwitchTamagotchi\data</code> (и спрайты в <code>%APPDATA%\TwitchTamagotchi\assets\states</code>). В веб-версии — в папке <code>data</code> рядом с проектом. Токены Twitch хранятся только локально и в git не попадают.</p>
+              <p>В настольном приложении — в <code>%APPDATA%\TwitchTamagotchi\data</code> (спрайты в <code>%APPDATA%\TwitchTamagotchi\assets\states</code>, логи в <code>%APPDATA%\TwitchTamagotchi\logs\app.log</code>). В веб-версии — в папке <code>data</code> рядом с проектом. Токены Twitch хранятся только локально и в git не попадают.</p>
             </details>
             <details class="faq-item">
               <summary>Сохраняются ли настройки после обновления?</summary>

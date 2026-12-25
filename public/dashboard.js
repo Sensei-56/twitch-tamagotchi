@@ -645,7 +645,7 @@
     for (const ev of [...builtinCatalog, ...customCatalog]) {
       const weightVal = reWeights[ev.id] === undefined ? 1 : reWeights[ev.id];
       const deltasText = Object.entries(ev.deltas || {})
-        .map(([k, v]) => `${({ satiety: '🍕', hydration: '💧', mood: '💖', energy: '⚡' }[k] || k)}${v > 0 ? '+' : ''}${v}`)
+        .map(([k, v]) => `${({ satiety: '🍕', hydration: '💧', mood: '💖', energy: '⚡', cleanliness: '🧼', health: '❤️' }[k] || k)}${v > 0 ? '+' : ''}${v}`)
         .join(' ');
       const row = document.createElement('div');
       row.className = 'event-weight-row';
@@ -668,6 +668,8 @@
               <label>💧<input type="number" class="ev-delta" data-delta="hydration" min="-100" max="100" value="${d.hydration ?? 0}" /></label>
               <label>💖<input type="number" class="ev-delta" data-delta="mood" min="-100" max="100" value="${d.mood ?? 0}" /></label>
               <label>⚡<input type="number" class="ev-delta" data-delta="energy" min="-100" max="100" value="${d.energy ?? 0}" /></label>
+              <label>🧼<input type="number" class="ev-delta" data-delta="cleanliness" min="-100" max="100" value="${d.cleanliness ?? 0}" title="Чистота (если показатель включён)" /></label>
+              <label>❤️<input type="number" class="ev-delta" data-delta="health" min="-100" max="100" value="${d.health ?? 0}" title="Здоровье (если показатель включён)" /></label>
               <select class="ev-rarity">
                 <option value="common" ${ev.rarity === 'common' ? 'selected' : ''}>обычное</option>
                 <option value="crit" ${ev.rarity === 'crit' ? 'selected' : ''}>КРИТ</option>
@@ -761,7 +763,7 @@
         const evCfg = appData.config.pet.randomEvents;
         const custom = Array.isArray(evCfg.custom) ? evCfg.custom : [];
         const id = `custom_${Date.now().toString(36)}`;
-        custom.push({ id, title: 'Новое событие', text: '{pet} что-то учудил(а)!', rarity: 'common', deltas: { satiety: 0, hydration: 0, mood: 5, energy: 0 } });
+        custom.push({ id, title: 'Новое событие', text: '{pet} что-то учудил(а)!', rarity: 'common', deltas: { satiety: 0, hydration: 0, mood: 5, energy: 0, cleanliness: 0, health: 0 } });
         evCfg.custom = custom;
         evCfg.weights = { ...(evCfg.weights || {}), [id]: 1 };
         configDirty = false;
@@ -1451,6 +1453,73 @@
   }
 
   document.getElementById('btn-update-check')?.addEventListener('click', () => checkUpdates(true));
+
+  // ===== Баг-репорт с логами и скриншотами =====
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function refreshLogsPath() {
+    const el = document.getElementById('report-log-path');
+    if (!el) return;
+    try {
+      const res = await (await fetch('/api/logs')).json();
+      if (res.ok && res.logPath) {
+        el.textContent = `Лог: ${res.logPath}`;
+        el.title = res.logPath;
+      }
+    } catch {}
+  }
+
+  const reportForm = document.getElementById('report-form');
+  if (reportForm) {
+    reportForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const box = document.getElementById('report-result');
+      const btn = document.getElementById('btn-report-send');
+      const message = document.getElementById('report-message').value.trim();
+      const contact = document.getElementById('report-contact').value.trim();
+      const includeLogs = document.getElementById('report-include-logs').checked;
+      const fileInput = document.getElementById('report-screenshots');
+      const files = Array.from(fileInput?.files || []).slice(0, 5);
+      if (!message) {
+        box.textContent = '⚠️ Опишите проблему в поле «Что случилось?»';
+        box.className = 'feedback err';
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = '⏳ Отправляю...';
+      box.className = 'feedback hidden';
+      try {
+        const screenshots = [];
+        for (const file of files) {
+          if (file.size > 4 * 1024 * 1024) {
+            throw new Error(`Файл ${file.name} больше 4 МБ`);
+          }
+          screenshots.push(await readFileAsDataUrl(file));
+        }
+        const res = await postJson('/api/report', { message, contact, includeLogs, screenshots });
+        box.textContent = res.ok ? `✅ ${res.message}` : `⚠️ ${res.message || res.error || 'Не удалось отправить репорт'}`;
+        box.className = `feedback${res.ok ? '' : ' err'}`;
+        if (res.ok) {
+          document.getElementById('report-message').value = '';
+          if (fileInput) fileInput.value = '';
+        }
+      } catch (err) {
+        box.textContent = `⚠️ ${err.message}`;
+        box.className = 'feedback err';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '📨 Отправить репорт';
+      }
+    });
+    refreshLogsPath();
+  }
 
   document.getElementById('btn-update-install')?.addEventListener('click', async () => {
     if (updateBusy) return;

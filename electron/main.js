@@ -15,6 +15,7 @@ const ASSETS_DIR = path.join(USER_DATA_DIR, 'assets', 'states');
 process.env.TAMAGOCHI_DATA_DIR = DATA_DIR;
 process.env.TAMAGOCHI_ASSETS_DIR = ASSETS_DIR;
 process.env.TAMAGOCHI_UPDATES_DIR = path.join(USER_DATA_DIR, 'updates');
+process.env.TAMAGOCHI_LOGS_DIR = path.join(USER_DATA_DIR, 'logs');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(ASSETS_DIR, { recursive: true });
@@ -35,6 +36,8 @@ function copyBundledSpritesIfMissing() {
 copyBundledSpritesIfMissing();
 
 const { createApp } = require('../src/server');
+const logger = require('../src/logger');
+logger.installErrorHandlers();
 
 let mainWindow = null;
 let splashWindow = null;
@@ -232,7 +235,15 @@ function createTray() {
 const MAX_PORT_ATTEMPTS = 20;
 
 async function startServer() {
-  appServer = createApp({ onInstallUpdate: launchInstaller });
+  appServer = createApp({
+    onInstallUpdate: launchInstaller,
+    onSecretStop: () => {
+      setTimeout(() => {
+        isQuitting = true;
+        app.quit();
+      }, 500);
+    }
+  });
   const preferredPort = Number(appServer.getConfig().server?.port) || 3030;
 
   // Если порт занят (например, запущен dev-сервер node src/server.js), берём следующий свободный

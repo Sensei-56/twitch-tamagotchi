@@ -285,6 +285,77 @@ test('health drops when hungry, sickness appears, heal raises health', () => {
   assert.ok(engine.getSnapshot().needs.health > 30);
 });
 
+test('health does not passively recover when needs are fine', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: false, health: true };
+  engine.setNeeds({ satiety: 90, hydration: 90, mood: 90, energy: 90, health: 60 });
+  advanceMs(60_000);
+  engine.tick();
+  assert.equal(engine.getSnapshot().needs.health, 60);
+});
+
+test('health can trigger death like other needs when death is enabled', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: false, health: true };
+  cfg.death.enabled = true;
+  cfg.death.criticalThreshold = 0;
+  cfg.death.gracePeriodSec = 5;
+  engine.setNeeds({ satiety: 80, hydration: 80, mood: 80, energy: 80, health: 0 });
+  assert.ok(engine.getSnapshot().deathDangerRemainingSec > 0);
+  advanceMs(6000);
+  const res = engine.tick();
+  assert.equal(res.died, true);
+  assert.equal(engine.getSnapshot().isDead, true);
+  assert.equal(engine.getSnapshot().deathReason, 'Умер от болезни');
+});
+
+test('long idle catch-up tick is capped so needs do not drop to zero at once', () => {
+  const { engine, cfg, advanceMs } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.timeScale = 20;
+  engine.setNeeds({ satiety: 80, hydration: 80, mood: 80, energy: 80 });
+  advanceMs(3 * 60 * 60 * 1000);
+  engine.tick();
+  const needs = engine.getSnapshot().needs;
+  assert.ok(needs.hydration > 50, `expected hydration to stay above zero, got ${needs.hydration}`);
+});
+
+test('random events can change cleanliness and health only when features are enabled', () => {
+  const { engine, cfg } = makeEngine({ rngVal: 0.2 });
+  cfg.pet.features = { cleanliness: false, health: false };
+  cfg.pet.randomEvents.custom = [
+    { id: 'custom_h', title: 'Болезнь', text: '{pet} заболел(а)!', rarity: 'fail', deltas: { health: -20, cleanliness: -10 } }
+  ];
+  engine.setNeeds({ health: 100, cleanliness: 90 });
+  engine.triggerRandomEvent(undefined, true, 'custom_h');
+  assert.equal(engine.getSnapshot().needs.health, 100);
+  assert.equal(engine.getSnapshot().needs.cleanliness, 90);
+
+  cfg.pet.features = { cleanliness: true, health: true };
+  engine.triggerRandomEvent(undefined, true, 'custom_h');
+  assert.equal(engine.getSnapshot().needs.health, 80);
+  assert.equal(engine.getSnapshot().needs.cleanliness, 80);
+});
+
+test('secret stop command works only for sensei_56 and is not shown in recent messages', () => {
+  const { engine, cfg } = makeEngine();
+  let stopped = 0;
+  const chat = new TwitchChatClient({
+    getConfig: () => cfg,
+    engine,
+    onStatusChange: () => {},
+    onSecretStop: () => { stopped += 1; }
+  });
+  chat.handleRawLine('mychannel', '@display-name=Sensei_56 :sensei_56!sensei_56@sensei_56.tmi.twitch.tv PRIVMSG #mychannel :!end');
+  assert.equal(stopped, 1);
+  assert.equal(chat.getStatus().messagesSeen, 0);
+  assert.equal(chat.getStatus().recentMessages.length, 0);
+
+  chat.handleRawLine('mychannel', '@display-name=Random :random!random@random.tmi.twitch.tv PRIVMSG #mychannel :!end');
+  assert.equal(stopped, 1);
+  assert.equal(chat.getStatus().messagesSeen, 1);
+  assert.equal(chat.getStatus().recentMessages[0].command, null);
+});
+
 test('wash/heal are rejected with feature_disabled when their feature is off', () => {
   const { engine, cfg } = makeEngine({ rngVal: 0.2 });
   cfg.pet.features = { cleanliness: false, health: false };

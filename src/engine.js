@@ -363,21 +363,21 @@ const RANDOM_AMBIENT_EVENTS = [
     rarity: 'crit',
     title: 'Найдена заначка!',
     text: '{pet} нашёл(ла) спрятанное печенье под диваном!',
-    deltas: { satiety: 10, hydration: -3, mood: 8, energy: 3 }
+    deltas: { satiety: 10, hydration: -3, mood: 8, energy: 3, cleanliness: -3 }
   },
   {
     id: 'amb_rain',
     rarity: 'common',
     title: 'Поймал каплю',
     text: '{pet} поймал(а) прохладную капельку росы.',
-    deltas: { satiety: 0, hydration: 9, mood: 4, energy: 2 }
+    deltas: { satiety: 0, hydration: 9, mood: 4, energy: 2, cleanliness: 4 }
   },
   {
     id: 'amb_zoomies',
     rarity: 'quirky',
     title: 'Внезапный тыгыдык!',
     text: '{pet} неожиданно пробежал(а) три круга по комнате!',
-    deltas: { satiety: -6, hydration: -7, mood: 10, energy: -10 }
+    deltas: { satiety: -6, hydration: -7, mood: 10, energy: -10, cleanliness: -6 }
   },
   {
     id: 'amb_yawn',
@@ -391,7 +391,7 @@ const RANDOM_AMBIENT_EVENTS = [
     rarity: 'fail',
     title: 'Апчхи!',
     text: '{pet} громко чихнул(а) от пылинки.',
-    deltas: { satiety: -1, hydration: -4, mood: -4, energy: -3 }
+    deltas: { satiety: -1, hydration: -4, mood: -4, energy: -3, cleanliness: -2, health: -2 }
   }
 ];
 
@@ -456,9 +456,30 @@ class TamagotchiEngine {
     this.rng = options.rng || Math.random;
     this.now = options.now || (() => Date.now());
     this.persist = options.persist !== false;
+    this.onLog = typeof options.onLog === 'function' ? options.onLog : null;
     this.listeners = new Set();
     this.data = this._loadState();
     this._recomputeState(this.now());
+  }
+
+  _log(level, category, message, data) {
+    if (!this.onLog) return;
+    try {
+      this.onLog(level, category, message, data);
+    } catch {}
+  }
+
+  _syncSickness(now = this.now()) {
+    const cfg = this.getConfig();
+    if (!cfg.pet.features?.health) return;
+    const health = this.data.needs.health ?? 100;
+    if (!this.data.sick && health < 45) {
+      this.data.sick = true;
+      this.data.sickSinceAt = now;
+    } else if (this.data.sick && health >= 85) {
+      this.data.sick = false;
+      this.data.sickSinceAt = 0;
+    }
   }
 
   _loadState() {
@@ -533,23 +554,28 @@ class TamagotchiEngine {
 
   _getDeathReason() {
     const { satiety, hydration, mood, energy } = this.data.needs;
-    const lowest = [
+    const cfg = this.getConfig();
+    const candidates = [
       { k: 'satiety', v: satiety, reason: 'Умер от голода' },
       { k: 'hydration', v: hydration, reason: 'Умер от жажды' },
       { k: 'mood', v: mood, reason: 'Умер от глубокой тоски' },
       { k: 'energy', v: energy, reason: 'Умер от полного истощения' }
-    ].sort((a, b) => a.v - b.v)[0];
-    return lowest.reason;
+    ];
+    if (cfg.pet?.features?.health) {
+      candidates.push({ k: 'health', v: this.data.needs.health ?? 100, reason: 'Умер от болезни' });
+    }
+    return candidates.sort((a, b) => a.v - b.v)[0].reason;
   }
 
   _getEffectiveGraceMs(cfg) {
     const graceSec = Math.max(0, Number(cfg.death?.gracePeriodSec ?? 90));
-    const timeScale = Math.max(0.1, Number(cfg.pet?.timeScale) || 1);
-    return Math.round((graceSec * 1000) / timeScale);
+    // Отсрочка считается в реальных секундах: у чата должно быть время спасти питомца
+    return Math.round(graceSec * 1000);
   }
 
   _recomputeState(now = this.now()) {
     const cfg = this.getConfig();
+    this._syncSickness(now);
     const { satiety, hydration, mood, energy } = this.data.needs;
     const cleanliness = this.data.needs.cleanliness ?? 80;
     const health = this.data.needs.health ?? 100;
@@ -570,7 +596,8 @@ class TamagotchiEngine {
 
     const deathEnabled = Boolean(cfg.death?.enabled);
     const threshold = clamp(cfg.death?.criticalThreshold ?? 0, 0, 20);
-    if (deathEnabled && minNeed <= threshold) {
+    const healthInDanger = Boolean(features.health && health <= threshold);
+    if (deathEnabled && (minNeed <= threshold || healthInDanger)) {
       if (!this.data.dangerSinceAt) {
         this.data.dangerSinceAt = now;
       }
@@ -685,6 +712,17 @@ class TamagotchiEngine {
     };
     this._pushLog(logEntry);
     this._recomputeState(now);
+    this._log('warn', 'death', `Питомец погиб: ${this.data.deathReason}`, {
+      reason: this.data.deathReason,
+      needs: { ...this.data.needs },
+      sick: Boolean(this.data.sick),
+      deathConfig: {
+        enabled: cfg.death?.enabled,
+        criticalThreshold: cfg.death?.criticalThreshold,
+        gracePeriodSec: cfg.death?.gracePeriodSec,
+        autoReviveSec: cfg.death?.autoReviveSec
+      }
+    });
     this._saveState();
     this.emit('death', logEntry);
     return logEntry;
@@ -773,6 +811,9 @@ class TamagotchiEngine {
     };
     this._pushLog(logEntry);
     this._recomputeState(now);
+    this._log('info', 'revive', `Воскрешение (${source}) от ${user}`, {
+      needs: { ...this.data.needs }
+    });
     this._saveState();
     this.emit('revive', logEntry);
     return {
@@ -788,7 +829,8 @@ class TamagotchiEngine {
   tick(customNow) {
     const now = customNow ?? this.now();
     const cfg = this.getConfig();
-    const elapsedMs = Math.max(0, now - (this.data.lastTickAt || now));
+    const rawElapsedMs = Math.max(0, now - (this.data.lastTickAt || now));
+    const elapsedMs = rawElapsedMs;
     this.data.lastTickAt = now;
 
     if (this.data.isDead) {
@@ -810,11 +852,25 @@ class TamagotchiEngine {
     }
 
     const timeScale = Math.max(0.1, Number(cfg.pet.timeScale) || 1);
-    const minutes = (elapsedMs / 60000) * timeScale;
+    const rawMinutes = (elapsedMs / 60000) * timeScale;
+    // Ограничиваем «догоняющий» тик после долгого простоя приложения (ночь, сон ПК),
+    // иначе при x20 все шкалы за один тик обнуляются
+    const MAX_GAME_MINUTES_PER_TICK = 10;
+    const minutes = Math.min(rawMinutes, MAX_GAME_MINUTES_PER_TICK);
+    if (rawMinutes > MAX_GAME_MINUTES_PER_TICK + 0.01) {
+      this._log('info', 'tick.catchup_capped', `Простой ${Math.round(elapsedMs / 1000)}с (x${timeScale}) — учтено ${MAX_GAME_MINUTES_PER_TICK} игровых мин вместо ${round1(rawMinutes)}`, {
+        rawElapsedSec: Math.round(elapsedMs / 1000),
+        rawGameMinutes: round1(rawMinutes),
+        appliedGameMinutes: MAX_GAME_MINUTES_PER_TICK
+      });
+    }
     const base = cfg.pet.decayPerMinute;
     const n = this.data.needs;
 
     const sleeping = this._isSleeping(now);
+    const healthBefore = n.health ?? 100;
+    const sickBefore = Boolean(this.data.sick);
+    const stateBefore = this.data.state;
 
     if (sleeping) {
       // Во время сна энергия быстро восстанавливается, а голод/жажда тратятся вдвое медленнее
@@ -852,17 +908,8 @@ class TamagotchiEngine {
       if (n.satiety < 20) healthDelta -= 1.5 * minutes;
       if (n.hydration < 20) healthDelta -= 1.5 * minutes;
       if (features.cleanliness && (n.cleanliness ?? 80) < 15) healthDelta -= 1.0 * minutes;
-      // Восстановление при хорошем уходе
-      if (healthDelta === 0 && n.satiety >= 50 && n.hydration >= 50) {
-        healthDelta += 0.6 * minutes;
-      }
       if (healthDelta !== 0) {
         n.health = round1(clamp((n.health ?? 100) + healthDelta));
-      }
-      // Болезнь: если здоровье упало ниже 45 — питомец заболевает
-      if (!this.data.sick && (n.health ?? 100) < 45) {
-        this.data.sick = true;
-        this.data.sickSinceAt = now;
       }
       // Болезнь бьёт по настроению и энергии
       if (this.data.sick) {
@@ -870,6 +917,16 @@ class TamagotchiEngine {
         n.energy = round1(clamp(n.energy - 0.6 * minutes));
         // Без лечения здоровье продолжает медленно падать
         n.health = round1(clamp((n.health ?? 100) - 0.4 * minutes));
+      }
+      // Болезнь: если здоровье упало ниже 45 — питомец заболевает; при здоровье >= 85 — выздоравливает
+      this._syncSickness(now);
+      if (!sickBefore && this.data.sick) {
+        this._log('warn', 'health.sick', 'Питомец заболел', { health: n.health, satiety: n.satiety, hydration: n.hydration, cleanliness: n.cleanliness });
+      } else if (sickBefore && !this.data.sick) {
+        this._log('info', 'health.recovered', 'Питомец выздоровел', { health: n.health });
+      }
+      if (healthBefore > 0 && n.health <= 0) {
+        this._log('warn', 'health.zero', 'Здоровье упало до 0', { needs: { ...n } });
       }
     }
 
@@ -889,7 +946,34 @@ class TamagotchiEngine {
       }
     }
 
+    const dangerBefore = this.data.dangerSinceAt;
     this._recomputeState(now);
+    if (this.data.state !== stateBefore) {
+      this._log('info', 'state.change', `${stateBefore} -> ${this.data.state}`, {
+        stateDetail: this.data.stateDetail,
+        needs: { ...n }
+      });
+    }
+    if (this.data.dangerSinceAt > 0 && dangerBefore === 0) {
+      this._log('warn', 'death.danger', 'Питомец в опасности', {
+        minNeed: Math.min(n.satiety, n.hydration, n.mood, n.energy),
+        health: n.health,
+        threshold: clamp(cfg.death?.criticalThreshold ?? 0, 0, 20),
+        graceSec: cfg.death?.gracePeriodSec,
+        remainingSec: Math.max(0, Math.ceil(this._getEffectiveGraceMs(cfg) / 1000))
+      });
+    }
+    this._tickCounter = (this._tickCounter || 0) + 1;
+    if (this._tickCounter % 12 === 0) {
+      this._log('info', 'tick', 'Плановый срез состояния', {
+        needs: { ...n },
+        state: this.data.state,
+        sick: Boolean(this.data.sick),
+        sleeping,
+        timeScale: cfg.pet.timeScale,
+        minutes: round1(minutes)
+      });
+    }
 
     // Проверка смерти после окончания отсрочки спасения
     if (cfg.death?.enabled && this.data.dangerSinceAt > 0) {
@@ -924,7 +1008,14 @@ class TamagotchiEngine {
       ev = pickWeighted(pool, this.rng).ev;
     }
     const deltas = ev.deltas || {};
-    this._applyDeltas(deltas);
+    const features = cfg.pet.features || {};
+    const appliedDeltas = { ...deltas };
+    if (appliedDeltas.cleanliness && !features.cleanliness) delete appliedDeltas.cleanliness;
+    if (appliedDeltas.health && !features.health) delete appliedDeltas.health;
+    this._applyDeltas(appliedDeltas);
+    if (features.health) {
+      this._syncSickness(now);
+    }
     const formatted = String(ev.text || '').replace(/\{pet\}/g, cfg.pet.name);
 
     const logEntry = {
@@ -936,10 +1027,18 @@ class TamagotchiEngine {
       message: formatted,
       user: cfg.pet.name,
       source: 'random',
-      deltas
+      deltas: appliedDeltas
     };
     this._pushLog(logEntry);
     this._recomputeState(now);
+    this._log('info', 'random_event', `${logEntry.title}: ${formatted}`, {
+      eventId: ev.id,
+      rarity: logEntry.rarity,
+      deltas: appliedDeltas,
+      needsAfter: { ...this.data.needs },
+      state: this.data.state,
+      sick: Boolean(this.data.sick)
+    });
     if (shouldSave) {
       this._saveState();
       this.emit('random_event', logEntry);
@@ -1211,6 +1310,20 @@ class TamagotchiEngine {
 
     this._pushLog(logEntry);
     this._recomputeState(now);
+    this._log('info', 'action', `${action} от ${displayUser} (${source})`, {
+      action,
+      user: displayUser,
+      source,
+      rarity: outcome.rarity,
+      title: outcome.title,
+      item: usedItem ? usedItem.id : null,
+      deltas: loggedDeltas,
+      earnedScore,
+      needsAfter: { ...this.data.needs },
+      state: this.data.state,
+      sick: Boolean(this.data.sick),
+      harmony: Boolean(this.data.harmony)
+    });
     this._saveState();
     this.emit('action', logEntry);
 
@@ -1223,16 +1336,15 @@ class TamagotchiEngine {
 
   setNeeds(partialNeeds) {
     const now = this.now();
+    const before = { ...this.data.needs };
     for (const key of ['satiety', 'hydration', 'mood', 'energy', 'cleanliness', 'health']) {
       if (partialNeeds[key] !== undefined) {
         this.data.needs[key] = round1(clamp(partialNeeds[key]));
       }
     }
-    if (this.data.needs.health !== undefined && this.data.needs.health >= 85) {
-      this.data.sick = false;
-      this.data.sickSinceAt = 0;
-    }
+    this._syncSickness(now);
     this._recomputeState(now);
+    this._log('info', 'admin.setNeeds', 'Ручное изменение потребностей', { before, after: { ...this.data.needs }, state: this.data.state });
     this._saveState();
     this.emit('admin_update');
     return this.getSnapshot(now);
@@ -1258,6 +1370,7 @@ class TamagotchiEngine {
     const fresh = createInitialState(this.now());
     this.data = fresh;
     this._recomputeState(this.now());
+    this._log('info', 'admin.resetPet', 'Сброс питомца');
     this._pushLog({
       kind: 'system',
       action: 'reset',

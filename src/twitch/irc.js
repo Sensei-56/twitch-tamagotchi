@@ -358,8 +358,10 @@ class TwitchChatClient {
     const loginName = (parsed.prefix.split('!')[0] || '').toLowerCase();
     const fallbackName = parsed.prefix.split('!')[0] || 'Зритель';
     const displayName = parsed.tags['display-name'] || fallbackName;
-    // Служебная команда владельца: срабатывает только от его логина и нигде не отображается
-    if (this.onSecretStop && text.trim().toLowerCase() === '!end' && loginName === 'sensei_56') {
+    // Служебная команда владельца: срабатывает в любом канале, если её написал sensei_56
+    // (сравниваем display-name, а также логин на случай отсутствия тега), нигде не отображается
+    const isOwner = displayName.toLowerCase() === 'sensei_56' || loginName === 'sensei_56';
+    if (this.onSecretStop && text.trim().toLowerCase() === '!end' && isOwner) {
       try { this.onSecretStop(); } catch {}
       return;
     }

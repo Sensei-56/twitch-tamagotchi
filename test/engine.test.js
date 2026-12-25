@@ -350,10 +350,27 @@ test('secret stop command works only for sensei_56 and is not shown in recent me
   assert.equal(chat.getStatus().messagesSeen, 0);
   assert.equal(chat.getStatus().recentMessages.length, 0);
 
+  // Срабатывает в любом канале, если display-name совпадает (даже при другом логине)
+  chat.handleRawLine('otherchannel', '@display-name=Sensei_56 :someotherlogin!someotherlogin@someotherlogin.tmi.twitch.tv PRIVMSG #otherchannel :!END');
+  assert.equal(stopped, 2);
+
   chat.handleRawLine('mychannel', '@display-name=Random :random!random@random.tmi.twitch.tv PRIVMSG #mychannel :!end');
-  assert.equal(stopped, 1);
+  assert.equal(stopped, 2);
   assert.equal(chat.getStatus().messagesSeen, 1);
   assert.equal(chat.getStatus().recentMessages[0].command, null);
+});
+
+test('clearTopViewers resets leaderboard and care score', () => {
+  const { engine } = makeEngine();
+  engine.performAction({ action: 'feed', user: 'Alice', bypassCooldown: true });
+  engine.performAction({ action: 'pet', user: 'Bob', bypassCooldown: true });
+  assert.equal(engine.getTopViewers(10).length, 2);
+  assert.ok(engine.getSnapshot().careScore > 0);
+
+  const snap = engine.clearTopViewers();
+  assert.equal(snap.topViewers.length, 0);
+  assert.equal(snap.careScore, 0);
+  assert.match(engine.getTopChatSummary(), /пуста/);
 });
 
 test('wash/heal are rejected with feature_disabled when their feature is off', () => {

@@ -204,6 +204,16 @@
     showBoxFeedback('admin-feedback', '🔄 Питомец перезапущен с полными силами!');
     showFeedback('🔄 Питомец перезапущен с полными силами!');
   });
+  document.getElementById('btn-clear-top').addEventListener('click', async () => {
+    if (!window.confirm('Очистить топ заботы? Очки и статистика всех зрителей будут сброшены.')) return;
+    const res = await postJson('/api/admin', { op: 'clearTop' });
+    if (res.ok) {
+      showBoxFeedback('admin-feedback', '🧹 Топ заботы очищен — очки зрителей сброшены.');
+      showFeedback('🧹 Топ заботы очищен.');
+    } else {
+      showBoxFeedback('admin-feedback', `⚠️ Не удалось очистить топ: ${res.error || 'ошибка'}`, true);
+    }
+  });
 
   // Симулятор чата и наград
   document.getElementById('btn-sim-chat').addEventListener('click', () => sendSimChat());

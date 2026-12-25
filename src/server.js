@@ -490,6 +490,10 @@ function createApp(options = {}) {
             sendJson(res, 200, { ok: true, snapshot: engine.resetCooldowns() });
             break;
           }
+          case 'clearTop': {
+            sendJson(res, 200, { ok: true, snapshot: engine.clearTopViewers() });
+            break;
+          }
           case 'randomEvent': {
             const event = engine.triggerRandomEvent(undefined, true, body.eventId || null);
             sendJson(res, 200, { ok: true, event, snapshot: engine.getSnapshot() });

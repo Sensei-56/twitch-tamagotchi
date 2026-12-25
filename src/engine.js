@@ -1386,6 +1386,25 @@ class TamagotchiEngine {
     return this.getSnapshot();
   }
 
+  clearTopViewers() {
+    this.data.viewers = {};
+    this.data.careScore = 0;
+    this._log('info', 'admin.clearTop', 'Топ заботы очищен');
+    this._pushLog({
+      kind: 'system',
+      action: 'clear_top',
+      rarity: 'common',
+      title: 'Топ очищен',
+      message: 'Очки заботы всех зрителей сброшены.',
+      user: 'Система',
+      source: 'dashboard',
+      deltas: {}
+    });
+    this._saveState();
+    this.emit('admin_update');
+    return this.getSnapshot();
+  }
+
   getTopViewers(limit = 10) {
     return Object.values(this.data.viewers)
       .sort((a, b) => b.score - a.score || b.actions - a.actions)

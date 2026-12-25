@@ -7,9 +7,10 @@
   <link rel="stylesheet" href="/public/overlay.css" />
 </head>
 <body>
-  <div id="snow-layer" class="snow-layer" aria-hidden="true"></div>
-  <div id="garland" class="garland hidden" aria-hidden="true"></div>
+  <div id="overlay-fit">
   <div id="overlay-root" class="overlay-card state-normal">
+    <div id="snow-layer" class="snow-layer" aria-hidden="true"></div>
+    <div id="garland" class="garland hidden" aria-hidden="true"></div>
     <!-- Всплывающий бабл реакции: плавает поверх карточки и не сдвигает питомца -->
     <div id="speech-bubble" class="speech-bubble hidden">
       <div class="bubble-header">
@@ -83,6 +84,7 @@
 
     <!-- Мини-лента событий -->
     <div id="feed-box" class="feed-box"></div>
+  </div>
   </div>
 
   <script src="/public/overlay.js"></script>

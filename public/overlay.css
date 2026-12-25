@@ -25,10 +25,31 @@ html, body {
 
 body.preview-bg {
   background: radial-gradient(circle at top left, #242038, #12141e);
+}
+
+/* Контейнер, в который вписывается карточка: в OBS источник любого размера
+   масштабирует оверлей целиком, а в превью панели карточка показывается как есть */
+#overlay-fit {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  padding: 0;
+}
+
+body.preview-bg #overlay-fit {
   display: flex;
   justify-content: center;
   align-items: flex-start;
   padding: 16px;
+}
+
+/* В OBS карточка вписывается в источник целиком, без полей */
+body:not(.preview-bg) .overlay-card {
+  margin: 0;
+  flex-shrink: 0;
 }
 
 .overlay-card {
@@ -41,6 +62,7 @@ body.preview-bg {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(10px);
   position: relative;
+  overflow: hidden;
   transition: border-color 0.35s ease, box-shadow 0.35s ease;
 }
 
@@ -65,11 +87,12 @@ body.preview-bg {
 
 /* ===== Новогоднее оформление ===== */
 .snow-layer {
-  position: fixed;
+  position: absolute;
   inset: 0;
+  border-radius: inherit;
   pointer-events: none;
   overflow: hidden;
-  z-index: 50;
+  z-index: 5;
 }
 
 .snowflake {
@@ -85,18 +108,19 @@ body.preview-bg {
 
 @keyframes snow-fall {
   0% { transform: translateY(0) translateX(0) rotate(0deg); }
-  50% { transform: translateY(55vh) translateX(18px) rotate(180deg); }
-  100% { transform: translateY(115vh) translateX(-12px) rotate(360deg); }
+  50% { transform: translateY(calc(var(--fall, 360px) * 0.55)) translateX(18px) rotate(180deg); }
+  100% { transform: translateY(calc(var(--fall, 360px) * 1.15)) translateX(-12px) rotate(360deg); }
 }
 
 .garland {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   right: 0;
   height: 18px;
-  z-index: 60;
+  z-index: 6;
   pointer-events: none;
+  border-radius: 16px 16px 0 0;
   background:
     radial-gradient(circle at 10px 6px, #ff4d4d 0 4px, transparent 5px),
     radial-gradient(circle at 30px 10px, #ffd93d 0 4px, transparent 5px),

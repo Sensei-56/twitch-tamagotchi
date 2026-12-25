@@ -1,10 +1,51 @@
 (function () {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('preview') === '1') {
+  const isPreview = params.get('preview') === '1';
+  if (isPreview) {
     document.body.classList.add('preview-bg');
   }
 
   const root = document.getElementById('overlay-root');
+  const fitEl = document.getElementById('overlay-fit');
+
+  // ===== Адаптация под размер источника в OBS =====
+  // Карточка имеет фиксированную ширину 340px; если источник в OBS больше или меньше,
+  // масштабируем карточку целиком, чтобы она не «висела» в углу и не обрезалась.
+  function applyFit() {
+    if (!fitEl || !root) return;
+    if (isPreview) {
+      root.style.transform = '';
+      root.style.transformOrigin = '';
+      fitEl.style.height = '';
+      fitEl.style.width = '';
+      return;
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    // В OBS у карточки нет полей (margin: 0), поэтому базой служит её собственный размер
+    const baseWidth = root.offsetWidth || 340;
+    const cardHeight = root.offsetHeight || 0;
+    const baseHeight = cardHeight || 360;
+    const scaleW = vw / baseWidth;
+    const scaleH = vh / baseHeight;
+    const scale = Math.max(0.1, Math.min(scaleW, scaleH));
+    if (Math.abs(scale - 1) < 0.002) {
+      root.style.transform = '';
+      root.style.transformOrigin = '';
+    } else {
+      root.style.transformOrigin = 'center center';
+      root.style.transform = `scale(${scale.toFixed(4)})`;
+    }
+    // Высота падения снежинок = высота карточки (чтобы снег шёл только внутри неё)
+    root.style.setProperty('--fall', `${Math.max(120, Math.round(cardHeight || 360))}px`);
+  }
+  window.addEventListener('resize', () => {
+    requestAnimationFrame(applyFit);
+  });
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => requestAnimationFrame(applyFit));
+    ro.observe(root);
+  }
   const petNameEl = document.getElementById('pet-name');
   const statePillEl = document.getElementById('state-pill');
   const harmonyEl = document.getElementById('harmony-badge');
@@ -316,4 +357,5 @@
   }
 
   connectSSE();
+  requestAnimationFrame(applyFit);
 })();

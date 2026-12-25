@@ -358,22 +358,14 @@
             <span class="muted">⭐ ${v.score} · действий: ${v.actions} (критов: ${v.crits})</span>
           </span>
           <span class="leader-actions">
-            <button type="button" class="leader-menu-btn" title="Действия со зрителем">⋮</button>
-            <div class="leader-menu hidden">
-              <button type="button" class="menu-danger" data-leader-action="remove">🗑 Удалить из топа</button>
-              <button type="button" class="menu-danger" data-leader-action="ban">🚫 Забанить</button>
-            </div>
+            <button type="button" class="leader-menu-btn" title="Действия со зрителем" data-leader-user="${escapeAttr(v.name)}">⋮</button>
           </span>
         `;
         const menuBtn = row.querySelector('.leader-menu-btn');
-        const menu = row.querySelector('.leader-menu');
         menuBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          closeLeaderMenus();
-          menu.classList.toggle('hidden');
+          openLeaderMenu(menuBtn, v.name);
         });
-        menu.querySelector('[data-leader-action="remove"]').addEventListener('click', () => runLeaderAction('removeViewer', v.name));
-        menu.querySelector('[data-leader-action="ban"]').addEventListener('click', () => runLeaderAction('banViewer', v.name));
         lbList.appendChild(row);
       });
     }
@@ -407,9 +399,57 @@
   }
 
   function closeLeaderMenus() {
-    document.querySelectorAll('.leader-menu').forEach((m) => m.classList.add('hidden'));
+    const menu = document.getElementById('leader-menu-floating');
+    if (menu) menu.classList.add('hidden');
   }
+
+  function ensureLeaderMenu() {
+    let menu = document.getElementById('leader-menu-floating');
+    if (menu) return menu;
+    menu = document.createElement('div');
+    menu.id = 'leader-menu-floating';
+    menu.className = 'leader-menu hidden';
+    menu.innerHTML = `
+      <button type="button" class="menu-danger" data-leader-action="remove">🗑 Удалить из топа</button>
+      <button type="button" class="menu-danger" data-leader-action="ban">🚫 Забанить</button>
+    `;
+    menu.addEventListener('click', (e) => e.stopPropagation());
+    document.body.appendChild(menu);
+    return menu;
+  }
+
+  function openLeaderMenu(btn, userName) {
+    const menu = ensureLeaderMenu();
+    menu.dataset.user = userName;
+    menu.classList.remove('hidden');
+    const btnRect = btn.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const gap = 4;
+    const spaceBelow = window.innerHeight - btnRect.bottom - gap;
+    let top = spaceBelow >= menuRect.height
+      ? btnRect.bottom + gap
+      : Math.max(gap, btnRect.top - menuRect.height - gap);
+    top = Math.max(gap, Math.min(top, window.innerHeight - menuRect.height - gap));
+    const left = Math.max(gap, Math.min(btnRect.right - menuRect.width, window.innerWidth - menuRect.width - gap));
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.left = `${Math.round(left)}px`;
+  }
+
   document.addEventListener('click', () => closeLeaderMenus());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeLeaderMenus();
+  });
+  document.addEventListener('scroll', () => closeLeaderMenus(), true);
+  window.addEventListener('resize', () => closeLeaderMenus());
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('#leader-menu-floating [data-leader-action]');
+    if (!btn) return;
+    const menu = document.getElementById('leader-menu-floating');
+    const userName = menu?.dataset.user || '';
+    const op = btn.dataset.leaderAction === 'ban' ? 'banViewer' : 'removeViewer';
+    runLeaderAction(op, userName);
+  });
 
   async function runLeaderAction(op, userName) {
     closeLeaderMenus();

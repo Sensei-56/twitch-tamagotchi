@@ -1,7 +1,0 @@
-﻿
-тЬФ cooldowns enforce global, per-action, and per-user limits while channel points bypass (3.9244ms)
-тД╣ tests 43
-тД╣ pass 43
-тД╣ fail 0
-
-

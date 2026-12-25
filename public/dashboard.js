@@ -413,7 +413,14 @@
       <button type="button" class="menu-danger" data-leader-action="remove">🗑 Удалить из топа</button>
       <button type="button" class="menu-danger" data-leader-action="ban">🚫 Забанить</button>
     `;
-    menu.addEventListener('click', (e) => e.stopPropagation());
+    menu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest && e.target.closest('[data-leader-action]');
+      if (!btn) return;
+      const userName = menu.dataset.user || '';
+      const op = btn.dataset.leaderAction === 'ban' ? 'banViewer' : 'removeViewer';
+      runLeaderAction(op, userName);
+    });
     document.body.appendChild(menu);
     return menu;
   }
@@ -441,15 +448,6 @@
   });
   document.addEventListener('scroll', () => closeLeaderMenus(), true);
   window.addEventListener('resize', () => closeLeaderMenus());
-
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest && e.target.closest('#leader-menu-floating [data-leader-action]');
-    if (!btn) return;
-    const menu = document.getElementById('leader-menu-floating');
-    const userName = menu?.dataset.user || '';
-    const op = btn.dataset.leaderAction === 'ban' ? 'banViewer' : 'removeViewer';
-    runLeaderAction(op, userName);
-  });
 
   async function runLeaderAction(op, userName) {
     closeLeaderMenus();

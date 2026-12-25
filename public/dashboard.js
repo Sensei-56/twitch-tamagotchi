@@ -1233,6 +1233,24 @@
     alert('Настройки экономики и оверлея сохранены!');
   });
 
+  document.getElementById('btn-reset-economy').addEventListener('click', async () => {
+    if (!window.confirm('Сбросить настройки экономики к значениям по умолчанию?\n\nБудут сброшены: откаты, команды чата, скорость падения потребностей, дополнительные показатели (чистота/здоровье), настройки смерти и воскрешения.\n\nНастройки случайных событий (включая свои события и веса), имя и дата рождения питомца, настройки оверлея и Twitch не изменятся.')) return;
+    const res = await postJson('/api/admin', { op: 'resetEconomy' });
+    if (res.ok) {
+      configDirty = false;
+      if (res.payload) {
+        appData = res.payload;
+        render(res.payload);
+      } else {
+        populateConfigForms(appData);
+      }
+      showBoxFeedback('admin-feedback', '♻️ Настройки экономики сброшены к значениям по умолчанию (случайные события сохранены).');
+      showFeedback('♻️ Настройки экономики сброшены к значениям по умолчанию (случайные события сохранены).');
+    } else {
+      showBoxFeedback('admin-feedback', `⚠️ Не удалось сбросить экономику: ${res.error || 'ошибка'}`, true);
+    }
+  });
+
   document.getElementById('btn-twitch-ping').addEventListener('click', async () => {
     const box = document.getElementById('diag-result');
     box.textContent = 'Отправка PING в Twitch IRC...';

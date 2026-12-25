@@ -1236,6 +1236,8 @@ body.theme-march8 .topbar { background: linear-gradient(90deg, rgba(244, 114, 18
   margin-top: 16px;
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .help-text {

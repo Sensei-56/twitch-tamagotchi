@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DEFAULT_CONFIG } = require('../src/config');
+const { DEFAULT_CONFIG, resetEconomySettings } = require('../src/config');
 const { TamagotchiEngine } = require('../src/engine');
 const { parseIrcLine, TwitchChatClient } = require('../src/twitch/irc');
 
@@ -508,4 +508,50 @@ test('TwitchChatClient confirms JOIN and tracks seen messages and commands', () 
   assert.equal(status.recentMessages[0].user, 'Viewer2');
   assert.equal(status.recentMessages[0].command, 'feed');
   assert.equal(engine.getSnapshot().totalInteractions, 1);
+});
+
+test('resetEconomySettings restores defaults but keeps random events, pet identity, overlay and twitch', () => {
+  const cfg = structuredClone(DEFAULT_CONFIG);
+  cfg.pet.name = 'Мой Питомец';
+  cfg.pet.birthday = '03-15';
+  cfg.pet.decayPerMinute = { satiety: 0.1, hydration: 0.1, mood: 0.1, energy: 0.1, cleanliness: 0.1 };
+  cfg.pet.features = { cleanliness: true, health: true };
+  cfg.pet.randomEventIntervalSec = 30;
+  cfg.pet.randomEventChance = 0.9;
+  cfg.pet.randomEvents = {
+    enabled: false,
+    allowWhileSleeping: true,
+    weights: { amb_cookie: 5 },
+    custom: [{ id: 'custom_1', title: 'T', text: 'X', rarity: 'crit', deltas: { mood: 10 } }]
+  };
+  cfg.death.enabled = false;
+  cfg.death.gracePeriodSec = 10;
+  cfg.cooldowns.globalAnyActionSec = 99;
+  cfg.cooldowns.perUserSec = 99;
+  cfg.cooldowns.perActionSec.feed = 99;
+  cfg.commands.feed = ['!кушать'];
+  cfg.overlay.compactMode = true;
+  cfg.twitch.chat.channel = 'mychannel';
+
+  const out = resetEconomySettings(cfg);
+  assert.equal(out, cfg);
+  assert.deepEqual(out.cooldowns, DEFAULT_CONFIG.cooldowns);
+  assert.deepEqual(out.commands, DEFAULT_CONFIG.commands);
+  assert.deepEqual(out.death, DEFAULT_CONFIG.death);
+  assert.deepEqual(out.pet.decayPerMinute, DEFAULT_CONFIG.pet.decayPerMinute);
+  assert.deepEqual(out.pet.features, DEFAULT_CONFIG.pet.features);
+
+  // Не затрагиваются: случайные события, имя/дата рождения, оверлей, Twitch
+  assert.deepEqual(out.pet.randomEvents, {
+    enabled: false,
+    allowWhileSleeping: true,
+    weights: { amb_cookie: 5 },
+    custom: [{ id: 'custom_1', title: 'T', text: 'X', rarity: 'crit', deltas: { mood: 10 } }]
+  });
+  assert.equal(out.pet.randomEventIntervalSec, 30);
+  assert.equal(out.pet.randomEventChance, 0.9);
+  assert.equal(out.pet.name, 'Мой Питомец');
+  assert.equal(out.pet.birthday, '03-15');
+  assert.equal(out.overlay.compactMode, true);
+  assert.equal(out.twitch.chat.channel, 'mychannel');
 });

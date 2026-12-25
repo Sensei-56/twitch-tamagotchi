@@ -228,6 +228,21 @@ function saveConfig(config) {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2), 'utf8');
 }
 
+// Сброс настроек экономики к значениям по умолчанию.
+// Случайные события (randomEvents, интервал и шанс), имя и дата рождения питомца,
+// настройки оверлея и Twitch не затрагиваются.
+function resetEconomySettings(config) {
+  const defaults = structuredClone(DEFAULT_CONFIG);
+  if (!config || typeof config !== 'object') return structuredClone(defaults);
+  config.pet = config.pet || {};
+  config.cooldowns = defaults.cooldowns;
+  config.commands = defaults.commands;
+  config.death = defaults.death;
+  config.pet.decayPerMinute = defaults.pet.decayPerMinute;
+  config.pet.features = defaults.pet.features;
+  return config;
+}
+
 function scanStateAssets() {
   ensureDirectories();
   const files = fs.readdirSync(ASSETS_STATES_DIR);
@@ -265,5 +280,6 @@ module.exports = {
   deepMerge,
   loadConfig,
   saveConfig,
+  resetEconomySettings,
   scanStateAssets
 };

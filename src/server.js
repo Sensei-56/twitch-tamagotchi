@@ -11,6 +11,7 @@ const {
   deepMerge,
   loadConfig,
   saveConfig,
+  resetEconomySettings,
   scanStateAssets
 } = require('./config');
 const { TamagotchiEngine, ACTION_META, STATE_META, RANDOM_AMBIENT_EVENTS } = require('./engine');
@@ -521,6 +522,14 @@ function createApp(options = {}) {
           }
           case 'revive': {
             sendJson(res, 200, engine.revive({ user: body.user || 'Стример', source: 'dashboard' }));
+            break;
+          }
+          case 'resetEconomy': {
+            resetEconomySettings(config);
+            saveConfig(config);
+            logger.info('config.reset_economy', 'Настройки экономики сброшены к значениям по умолчанию', logger.economySummary(config));
+            broadcast('config_update');
+            sendJson(res, 200, { ok: true, snapshot: engine.getSnapshot(), config, payload: buildPayload('config_update') });
             break;
           }
           default:

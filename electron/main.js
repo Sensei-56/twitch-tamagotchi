@@ -20,17 +20,35 @@ process.env.TAMAGOCHI_LOGS_DIR = path.join(USER_DATA_DIR, 'logs');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(ASSETS_DIR, { recursive: true });
 
-// При первом запуске копируем дефолтные спрайты из комплекта
+// При первом запуске копируем дефолтные спрайты из комплекта.
+// Дефолт докладываем только для тех слотов, у которых вообще нет ни одного файла:
+// иначе после загрузки кастомной картинки с другим расширением (happy.gif вместо happy.png)
+// при перезапуске возвращался бы дефолтный happy.png и перекрывал кастомный спрайт.
+const SPRITE_EXTS = ['.png', '.gif', '.webp', '.jpg', '.jpeg', '.svg'];
+function slotKeyFromFilename(name) {
+  const lower = String(name || '').toLowerCase();
+  const ext = SPRITE_EXTS.find((e) => lower.endsWith(e));
+  return ext ? lower.slice(0, -ext.length) : null;
+}
 function copyBundledSpritesIfMissing() {
   const bundled = path.join(__dirname, '..', 'assets', 'states');
   if (!fs.existsSync(bundled)) return;
+  const existing = fs.readdirSync(ASSETS_DIR);
+  const existingBySlot = new Set();
+  for (const name of existing) {
+    const key = slotKeyFromFilename(name);
+    if (key) existingBySlot.add(key);
+  }
   for (const name of fs.readdirSync(bundled)) {
+    const key = slotKeyFromFilename(name);
     const target = path.join(ASSETS_DIR, name);
-    if (!fs.existsSync(target)) {
-      try {
-        fs.copyFileSync(path.join(bundled, name), target);
-      } catch {}
-    }
+    if (fs.existsSync(target)) continue;
+    // Если у слота уже есть кастомная картинка (с другим расширением) — дефолт не копируем
+    if (key && existingBySlot.has(key)) continue;
+    try {
+      fs.copyFileSync(path.join(bundled, name), target);
+      if (key) existingBySlot.add(key);
+    } catch {}
   }
 }
 copyBundledSpritesIfMissing();

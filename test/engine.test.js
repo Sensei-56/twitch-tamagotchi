@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DEFAULT_CONFIG, resetEconomySettings } = require('../src/config');
+const { DEFAULT_CONFIG, resetEconomySettings, selectStateAssetFile } = require('../src/config');
 const { TamagotchiEngine } = require('../src/engine');
 const { parseIrcLine, TwitchChatClient } = require('../src/twitch/irc');
 
@@ -611,4 +611,25 @@ test('resetEconomySettings restores defaults but keeps random events, pet identi
   assert.equal(out.pet.birthday, '03-15');
   assert.equal(out.overlay.compactMode, true);
   assert.equal(out.twitch.chat.channel, 'mychannel');
+});
+
+test('selectStateAssetFile prefers the freshest sprite (custom over restored default)', () => {
+  // Кастомный happy.gif новее вернувшегося дефолтного happy.png
+  const picked = selectStateAssetFile('happy', [
+    { filename: 'happy.png', mtimeMs: 1000 },
+    { filename: 'happy.gif', mtimeMs: 2000 }
+  ]);
+  assert.deepEqual(picked, { filename: 'happy.gif', ext: '.gif' });
+
+  // При равном времени — приоритет по порядку ALLOWED_IMAGE_EXTS (.png раньше .gif)
+  const tie = selectStateAssetFile('happy', [
+    { filename: 'happy.gif', mtimeMs: 1000 },
+    { filename: 'happy.png', mtimeMs: 1000 }
+  ]);
+  assert.deepEqual(tie, { filename: 'happy.png', ext: '.png' });
+
+  // Файлы других слотов и не-картинки игнорируются
+  assert.equal(selectStateAssetFile('happy', [{ filename: 'normal.png', mtimeMs: 5 }, { filename: 'README.txt', mtimeMs: 9 }]), null);
+  // Имена без учёта регистра
+  assert.deepEqual(selectStateAssetFile('critical', [{ filename: 'Critical.JPG', mtimeMs: 7 }]), { filename: 'Critical.JPG', ext: '.jpg' });
 });

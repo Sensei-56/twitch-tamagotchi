@@ -254,26 +254,47 @@ function resetEconomySettings(config) {
   return config;
 }
 
+// Выбор файла для слота состояния: предпочитаем самый свежий файл (кастомная картинка),
+// при равном времени — порядок расширений ALLOWED_IMAGE_EXTS.
+function selectStateAssetFile(stateKey, candidates = []) {
+  const matches = [];
+  for (const item of candidates) {
+    const filename = typeof item === 'string' ? item : item.filename;
+    const mtimeMs = typeof item === 'string' ? 0 : Number(item.mtimeMs) || 0;
+    const lower = String(filename || '').toLowerCase();
+    const extIndex = ALLOWED_IMAGE_EXTS.findIndex((ext) => lower === `${stateKey}${ext}`);
+    if (extIndex === -1) continue;
+    matches.push({ filename, ext: ALLOWED_IMAGE_EXTS[extIndex], extIndex, mtimeMs });
+  }
+  if (!matches.length) return null;
+  matches.sort((a, b) => (b.mtimeMs - a.mtimeMs) || (a.extIndex - b.extIndex));
+  return { filename: matches[0].filename, ext: matches[0].ext };
+}
+
 function scanStateAssets() {
   ensureDirectories();
   const files = fs.readdirSync(ASSETS_STATES_DIR);
+  const withStat = files.map((filename) => {
+    let mtimeMs = 0;
+    try {
+      mtimeMs = fs.statSync(path.join(ASSETS_STATES_DIR, filename)).mtimeMs;
+    } catch {}
+    return { filename, mtimeMs };
+  });
   const result = {};
 
   for (const stateKey of STATE_KEYS) {
-    result[stateKey] = null;
-    for (const ext of ALLOWED_IMAGE_EXTS) {
-      const candidate = `${stateKey}${ext}`;
-      const matchedFile = files.find((f) => f.toLowerCase() === candidate);
-      if (matchedFile) {
-        const stat = fs.statSync(path.join(ASSETS_STATES_DIR, matchedFile));
-        result[stateKey] = {
-          filename: matchedFile,
-          url: `/assets/states/${encodeURIComponent(matchedFile)}?v=${Math.floor(stat.mtimeMs)}`,
-          ext
-        };
-        break;
-      }
+    const picked = selectStateAssetFile(stateKey, withStat);
+    if (!picked) {
+      result[stateKey] = null;
+      continue;
     }
+    const stat = fs.statSync(path.join(ASSETS_STATES_DIR, picked.filename));
+    result[stateKey] = {
+      filename: picked.filename,
+      url: `/assets/states/${encodeURIComponent(picked.filename)}?v=${Math.floor(stat.mtimeMs)}`,
+      ext: picked.ext
+    };
   }
   return result;
 }
@@ -292,5 +313,6 @@ module.exports = {
   loadConfig,
   saveConfig,
   resetEconomySettings,
+  selectStateAssetFile,
   scanStateAssets
 };
